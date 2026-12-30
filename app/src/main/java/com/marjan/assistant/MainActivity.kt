@@ -3,12 +3,15 @@ package com.marjan.assistant
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.widget.Button
 import android.widget.Toast
+import java.util.Locale
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -41,6 +44,11 @@ class MainActivity : AppCompatActivity() {
             catch (e: Exception) { toast("Speech recognition nahi mili") }
         }
         setContentView(button)
+        tts = TextToSpeech(this) {
+            tts?.language = Locale("ur", "PK")
+            tts?.setPitch(1.25f)
+        }
+        if (savedInstanceState == null) play("salam")
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS)
             != PackageManager.PERMISSION_GRANTED
         ) askContacts.launch(Manifest.permission.READ_CONTACTS)
@@ -48,17 +56,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun run(text: String) {
         // Misal: "Ali ko message main aa raha hu"
-        val msg = Regex("(.+?) ko (?:message|msg) (.+)").find(text)
+        val msg = Regex("(.+?) ko (?:message|msg)(?: (?:bhejo|bhej do|karo|kar do|likho|send karo)(?: k[ei]\\b)?)? (.+)").find(text)
+        val app = listOf("youtube", "instagram", "calendar", "whatsapp").firstOrNull { it in text }
+        if (msg != null) play("ji") else if (app != null) play(app)
+        if (msg == null && app == null && baat(text)) return
         when {
             msg != null -> messageContact(msg.groupValues[1].trim(), msg.groupValues[2])
-            "youtube" in text -> open("https://www.youtube.com/results?search_query=" +
-                Uri.encode(text.replace(Regex("youtube|kholo|chalao"), "").trim()))
+            "youtube" in text -> openYouTube(text)
             "instagram" in text -> open("https://www.instagram.com")
             "calendar" in text -> open("content://com.android.calendar/time/" +
                 System.currentTimeMillis())
             "whatsapp" in text -> openWhatsApp()
-            else -> toast("Samajh nahi aaya: $text")
+            else -> toast("Samajh nahi aaya: $text", "samajh")
         }
+    }
+
+    private fun openYouTube(text: String) {
+        // Command wale lafz hata kar sirf search wali baat rakhein
+        val query = text.replace(Regex("\\b(youtube|kholo|chalao|lagao|karo|open|play|par|pe|per|on)\\b"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        open(if (query.isEmpty()) "https://www.youtube.com"
+             else "https://www.youtube.com/results?search_query=" + Uri.encode(query))
     }
 
     private fun messageContact(name: String, message: String) {
@@ -79,11 +97,12 @@ class MainActivity : AppCompatActivity() {
                 found[n.removePrefix("+")] = it.getString(0)
             }
         }
-        if (found.isEmpty()) return toast("$name contacts me nahi mila")
+        if (found.isEmpty()) return toast("$name contacts me nahi mila", "nahi_mila")
 
         // Ghalat bande ko msg na jaye, is liye aap chunein
         val numbers = found.keys.toList()
         val labels = numbers.map { "${found[it]}  +$it" }.toTypedArray()
+        playNext("kis_ko")
         AlertDialog.Builder(this)
             .setTitle("Kis ko bhejna hai?")
             .setItems(labels) { _, i ->
@@ -104,6 +123,54 @@ class MainActivity : AppCompatActivity() {
         catch (e: Exception) { toast("Ye nahi khul saka") }
     }
 
-    private fun toast(msg: String) =
+    private var player: MediaPlayer? = null
+    private var tts: TextToSpeech? = null
+
+    // Pyari baatein: (sunne wale lafz, awaaz ki file, jawab)
+    private val baatein = listOf(
+        Triple("college|kalij", "college",
+            "آج آپ پنجاب کالج گئے تھے؟ دن کیسا رہا؟"),
+        Triple("udaas|udas|sad|dukhi|rona", "udaas",
+            "کیا ہوا جان؟ میں سن رہی ہوں۔ دل کی بات بتائیے، اور کسی اپنے سے بھی ضرور بات کیجیے۔"),
+        Triple("thak|thaka|thaki|thakan|thakawat|tired", "thak", "آج بہت تھک گئے ہیں؟ تھوڑا آرام کر لیجیے۔"),
+        Triple("love|pyar|pyaar|pyara|pyari", "pyar", "آپ کی یہ بات بہت پیاری لگی، جان۔"),
+        Triple("kaisi ho|kaise ho|how are you", "haal", "میں ٹھیک ہوں۔ آپ بتائیے، آپ کا دن کیسا رہا؟"),
+        Triple("pari", "pari", "آج اپنی پری جی سے بات ہوئی؟ کیسی تھیں وہ؟ ان کا بہت خیال رکھا کیجیے، وہ تو ایک حور ہیں۔")
+    )
+
+    private fun baat(text: String): Boolean {
+        val b = baatein.firstOrNull { Regex("\\b(?:${it.first})\\b").containsMatchIn(text) } ?: return false
+        Toast.makeText(this, b.third, Toast.LENGTH_LONG).show()
+        // MP3 ho to wohi, warna phone ki awaaz
+        if (resources.getIdentifier(b.second, "raw", packageName) != 0) play(b.second)
+        else tts?.speak(b.third, TextToSpeech.QUEUE_FLUSH, null, b.second)
+        return true
+    }
+
+    // res/raw ki MP3 chalata hai; file na ho to chup rehta hai
+    private fun play(name: String) {
+        val id = resources.getIdentifier(name, "raw", packageName)
+        if (id == 0) return
+        player?.release()
+        player = MediaPlayer.create(this, id)
+        player?.start()
+    }
+
+    // Pehli awaaz chal rahi ho to us ke khatam hone par chalata hai
+    private fun playNext(name: String) {
+        val current = player
+        if (current != null && current.isPlaying) current.setOnCompletionListener { play(name) }
+        else play(name)
+    }
+
+    override fun onDestroy() {
+        player?.release()
+        tts?.shutdown()
+        super.onDestroy()
+    }
+
+    private fun toast(msg: String, sound: String? = null) {
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        sound?.let { playNext(it) }
+    }
 }
