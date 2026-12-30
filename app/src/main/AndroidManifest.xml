@@ -1,51 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
 
-import android.content.Intent
-import android.os.Bundle
-import android.speech.RecognizerIntent
-import android.widget.Button
-import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+    <queries>
+        <package android:name="com.whatsapp"/>
+        <package android:name="com.whatsapp.w4b"/>
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
+    </queries>
 
-class MainActivity : AppCompatActivity() {
-
-    private val listen = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val text = result.data
-            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull()?.lowercase() ?: return@registerForActivityResult
-
-        if (listOf("whatsapp", "what's app", "واٹس").any { it in text }) {
-            openWhatsApp()
-        } else {
-            toast("Samajh nahi aaya: $text")
-        }
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val button = Button(this).apply { this.text = "🎤 Bolo" }
-        button.setOnClickListener {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK")
-            try {
-                listen.launch(intent)
-            } catch (e: Exception) {
-                toast("Speech recognition nahi mili")
-            }
-        }
-        setContentView(button)
-    }
-
-    private fun openWhatsApp() {
-        val intent = packageManager.getLaunchIntentForPackage("com.whatsapp")
-            ?: packageManager.getLaunchIntentForPackage("com.whatsapp.w4b")
-        if (intent != null) startActivity(intent) else toast("WhatsApp installed nahi")
-    }
-
-    private fun toast(msg: String) =
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-}
+    <application android:label="Marjan" android:theme="@style/Theme.AppCompat">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
