@@ -9,8 +9,13 @@ import android.os.Bundle
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
-import android.widget.Button
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
+import org.json.JSONObject
 import java.util.Locale
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -25,25 +30,32 @@ class MainActivity : AppCompatActivity() {
     private val listen = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        js("appListening(false)")
         val text = result.data
             ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull()?.lowercase() ?: return@registerForActivityResult
-        run(text)
+            ?.firstOrNull() ?: return@registerForActivityResult
+        // Web page save / search / time khud sambhalta hai, baqi command() ko bhejta hai
+        js("run(${JSONObject.quote(text)})")
     }
+
+    private lateinit var web: WebView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val button = Button(this).apply { this.text = "🎤 Bolo" }
-        button.setOnClickListener {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                // en-IN se Roman likhai aati hai, jo contact names se match hoti hai
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-            try { listen.launch(intent) }
-            catch (e: Exception) { toast("Speech recognition nahi mili") }
+        web = WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.webChromeClient = WebChromeClient() // delete wala confirm() dikhane ke liye
+        web.webViewClient = object : WebViewClient() {
+            // Bahar ke links app ke andar nahi khulte
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                open(request.url.toString())
+                return true
+            }
         }
-        setContentView(button)
+        web.addJavascriptInterface(Bridge(), "Android")
+        web.loadUrl("file:///android_asset/index.html")
+        setContentView(web)
         tts = TextToSpeech(this) {
             tts?.language = Locale("ur", "PK")
             tts?.setPitch(1.25f)
@@ -54,11 +66,46 @@ class MainActivity : AppCompatActivity() {
         ) askContacts.launch(Manifest.permission.READ_CONTACTS)
     }
 
-    private fun run(text: String) {
+    inner class Bridge {
+        @JavascriptInterface
+        fun listen() = runOnUiThread { startListening() }
+
+        @JavascriptInterface
+        fun command(text: String) = runOnUiThread { this@MainActivity.command(text) }
+
+        @JavascriptInterface
+        fun openUrl(url: String) = runOnUiThread {
+            if (url.startsWith("https://")) open(url)
+        }
+    }
+
+    private fun startListening() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            // en-IN se Roman likhai aati hai, jo contact names se match hoti hai
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+        player?.pause()
+        js("appListening(true)")
+        try { listen.launch(intent) }
+        catch (e: Exception) {
+            js("appListening(false)")
+            toast("Speech recognition nahi mili")
+        }
+    }
+
+    private fun js(code: String) = web.evaluateJavascript(code, null)
+
+    private fun say(text: String) = js("appReply(${JSONObject.quote(text)})")
+
+    private fun command(text: String) {
         // Misal: "Ali ko message main aa raha hu"
         val msg = Regex("(.+?) ko (?:message|msg)(?: (?:bhejo|bhej do|karo|kar do|likho|send karo)(?: k[ei]\\b)?)? (.+)").find(text)
         val app = listOf("youtube", "instagram", "calendar", "whatsapp").firstOrNull { it in text }
-        if (msg != null) play("ji") else if (app != null) play(app)
+        if (msg != null) play("ji") else if (app != null) {
+            play(app)
+            say("Khol rahi hoon")
+        }
         if (msg == null && app == null && baat(text)) return
         when {
             msg != null -> messageContact(msg.groupValues[1].trim(), msg.groupValues[2])
@@ -103,6 +150,7 @@ class MainActivity : AppCompatActivity() {
         val numbers = found.keys.toList()
         val labels = numbers.map { "${found[it]}  +$it" }.toTypedArray()
         playNext("kis_ko")
+        say("Kis ko bhejna hai?")
         AlertDialog.Builder(this)
             .setTitle("Kis ko bhejna hai?")
             .setItems(labels) { _, i ->
@@ -140,7 +188,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun baat(text: String): Boolean {
         val b = baatein.firstOrNull { Regex("\\b(?:${it.first})\\b").containsMatchIn(text) } ?: return false
-        Toast.makeText(this, b.third, Toast.LENGTH_LONG).show()
+        say(b.third)
         // MP3 ho to wohi, warna phone ki awaaz
         if (resources.getIdentifier(b.second, "raw", packageName) != 0) play(b.second)
         else tts?.speak(b.third, TextToSpeech.QUEUE_FLUSH, null, b.second)
@@ -170,7 +218,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toast(msg: String, sound: String? = null) {
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        say(msg)
         sound?.let { playNext(it) }
     }
 }

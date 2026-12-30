@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 
     <queries>
         <package android:name="com.whatsapp"/>
@@ -12,7 +14,7 @@
         </intent>
     </queries>
 
-    <application android:label="Marjan" android:icon="@drawable/ic_marjan" android:theme="@style/Theme.AppCompat">
+    <application android:label="Marjan" android:icon="@drawable/ic_marjan" android:theme="@style/Theme.AppCompat.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
             <intent-filter>
