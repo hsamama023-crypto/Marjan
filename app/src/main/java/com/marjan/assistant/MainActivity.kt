@@ -1,6 +1,8 @@
 package com.marjan.assistant
 
 import android.Manifest
+import android.app.KeyguardManager
+import android.view.View
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -93,6 +95,26 @@ class MainActivity : AppCompatActivity(), Ui {
     private var shared: Uri? = null
     private var toSay: String? = null
 
+    var unlocked = false
+    private var unlocking = false
+    private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        unlocking = false
+        if (it.resultCode == RESULT_OK) {
+            unlocked = true
+            web.visibility = View.VISIBLE
+        } else finish()
+    }
+
+    private fun checkLock() {
+        if (unlocked || unlocking || !Persona.prefs(this).getBoolean("lock", false)) return
+        @Suppress("DEPRECATION")
+        val screen = (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager)
+            .createConfirmDeviceCredentialIntent("Marjan PRO", "App kholne ke liye") ?: return
+        unlocking = true
+        web.visibility = View.INVISIBLE
+        unlock.launch(screen)
+    }
+
     /** notification ya alarm se aaya hua jumla */
     private fun takeSay(intent: Intent?) {
         val text = intent?.getStringExtra("say") ?: return
@@ -141,6 +163,7 @@ class MainActivity : AppCompatActivity(), Ui {
 
     override fun onResume() {
         super.onResume()
+        checkLock()
         Marjan.appUi = this
         Marjan.setVisible(true)
         startWakeService()
@@ -172,6 +195,7 @@ class MainActivity : AppCompatActivity(), Ui {
             Marjan.reload()
             js("Chat.reload()")
         }
+        if (!picking && !unlocking && !isChangingConfigurations) unlocked = false
         super.onStop()
     }
 

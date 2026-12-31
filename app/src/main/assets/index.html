@@ -351,7 +351,7 @@ async function load(){
     const now=new Date().toTimeString().slice(0,5),names={Fajr:'فجر',Dhuhr:'ظہر',Asr:'عصر',Maghrib:'مغرب',Isha:'عشاء'},keys=Object.keys(names),up=keys.find(k=>n[k].slice(0,5)>now)||'Fajr';
     const t12=v=>{const[a,b]=v.split(':');return(a%12||12)+':'+b.slice(0,2)};
     $('namaz').replaceChildren(...keys.map(k=>{const d=document.createElement('div');d.className='glass'+(k===up?' now':'');d.innerHTML=(k==='Dhuhr'?'Zuhr':k)+'<b>'+t12(n[k])+'</b>';return d}));
-    next='اگلی نماز '+names[up]+' '+t12(n[up])+' بجے ہے۔';loaded=city;
+    next='اگلی نماز '+names[up]+' '+t12(n[up])+' بجے ہے۔';loaded=city;window.onWeather&&onWeather(weather,next,n);
   }catch(e){$('place').textContent='Mausam nahi mila'}
 }
 window.onProfile=(name,c)=>{if(document.activeElement!==$('nm'))$('nm').value=name;if(document.activeElement!==$('ct'))$('ct').value=c;$('sub').textContent='Khush aamdeed, '+name;city=c||'Lahore';if(city!==loaded)load()};
@@ -400,5 +400,6 @@ ui.state=m=>{st.call(ui,m);JV.state(m)};ui.chat=(w,t)=>{ch.call(ui,w,t);JV.say(w
 <script src="js/avatar.js"></script>
 <script src="js/voice.js"></script>
 <script src="js/persona.js"></script>
+<script src="js/kaam.js"></script>
 </body>
 </html>

@@ -1,5 +1,7 @@
 package com.marjan.assistant
 
+import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -27,6 +29,9 @@ class Pro(private val act: MainActivity) {
                 "look" -> look(action)
                 "voice" -> voice(action, args)
                 "persona" -> persona(action, args)
+                "data" -> data(action, args)
+                "daily" -> daily(action, args)
+                "kaam" -> kaam(action, args)
                 else -> null
             }
         }
@@ -100,6 +105,41 @@ class Pro(private val act: MainActivity) {
             }
             else -> null
         }
+    }
+
+    private fun data(action: String, a: JSONObject): Any? {
+        val key = a.getString("key")
+        if (key !in listOf("notes", "money", "shop", "habits", "songs", "sos")) return null
+        return when (action) {
+            "list" -> JSONArray(Persona.list(act, key))
+            "add" -> Persona.add(act, key, a.getJSONObject("item"))
+            "del" -> Persona.save(act, key, Persona.list(act, key).filter { it.optLong("at") != a.getLong("at") })
+            "set" -> a.getJSONArray("items").let { items -> Persona.save(act, key, List(items.length()) { items.getJSONObject(it) }) }
+            else -> null
+        }
+    }
+
+    private fun daily(action: String, a: JSONObject): Any? = when (action) {
+        "list" -> JSONArray(Daily.all(act))
+        "add" -> Daily.add(act, a.getString("type"), a.getString("text"), a.getInt("h"), a.getInt("m"), a.optInt("month"), a.optInt("day"))
+        "remove" -> Daily.remove(act, a.getInt("id"))
+        else -> null
+    }
+
+    private fun kaam(action: String, a: JSONObject): Any? = when (action) {
+        "cache" -> Persona.prefs(act).edit().putString("weather", a.getString("weather")).putString("namaz", a.getString("namaz")).apply()
+        "lock" -> Persona.prefs(act).getBoolean("lock", false)
+        "setLock" -> {
+            val on = a.getBoolean("on")
+            val secure = (act.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardSecure
+            if (on && !secure) false
+            else {
+                act.unlocked = true
+                Persona.prefs(act).edit().putBoolean("lock", on).apply()
+                true
+            }
+        }
+        else -> null
     }
 
     private val wallpaper get() = File(act.filesDir, "wallpaper.jpg")
