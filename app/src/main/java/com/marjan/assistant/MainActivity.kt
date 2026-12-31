@@ -19,6 +19,7 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -116,6 +117,9 @@ class MainActivity : AppCompatActivity(), Ui {
             .put("eleven", Marjan.elevenKey.isNotEmpty())
             .put("wake", Marjan.wakeEnabled)
             .put("overlay", Settings.canDrawOverlays(this))
+            .put("autosend", Marjan.autoSend && Marjan.canAutoSend())
+            .put("notes", NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName))
+            .put("callnames", Marjan.callNames && granted(Manifest.permission.READ_PHONE_STATE) && granted(Manifest.permission.READ_CALL_LOG))
             .put("battery", power.isIgnoringBatteryOptimizations(packageName))
         js("ui.settings($o)")
     }
@@ -207,6 +211,28 @@ class MainActivity : AppCompatActivity(), Ui {
         fun batteryPermission() = ui {
             try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
             catch (_: Exception) { openSettingsPage(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
+        }
+
+        @JavascriptInterface
+        fun setAutoSend(on: Boolean) = ui {
+            Marjan.autoSend = on
+            if (on && !Marjan.canAutoSend()) {
+                toast("Marjan PRO ko Accessibility me ON karein")
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            pushSettings()
+        }
+
+        @JavascriptInterface
+        fun notesPermission() = ui { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+
+        @JavascriptInterface
+        fun setCallNames(on: Boolean) = ui {
+            Marjan.callNames = on
+            val need = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)
+            if (on && !need.all { granted(it) }) ask.launch(need)
+            if (on && !Marjan.wakeEnabled) toast("Is ke liye \"Marjan\" popup bhi ON rakhein")
+            pushSettings()
         }
 
         @JavascriptInterface

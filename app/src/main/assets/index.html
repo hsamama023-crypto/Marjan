@@ -104,7 +104,7 @@ body[data-s=thinking] #status{color:var(--pu);border-color:var(--pu)}
 #list{max-height:300px;scroll-behavior:smooth}
 #list p{animation:slide .45s cubic-bezier(.2,1.3,.4,1) both;unicode-bidi:plaintext}
 #list p.you{border-left:0;border-right:2px solid var(--gold);background:rgba(255,179,71,.09);margin-left:36px}
-#list p.marjan{margin-right:36px;border-color:var(--pu);background:rgba(160,107,255,.11)}
+#list p.marjan,#list p.note{margin-right:36px;border-color:var(--pu);background:rgba(160,107,255,.11)}
 @keyframes slide{from{opacity:0;transform:translateY(22px) scale(.95)}}
 #partial{min-height:1.4em;margin:4px 0;color:var(--dim);unicode-bidi:plaintext;text-align:center}
 #options{display:flex;flex-direction:column;gap:6px}
@@ -164,13 +164,18 @@ section{animation:up .7s both .9s,edge 5s ease-in-out infinite 2s!important}
   <button id="wake">OFF</button>
   <button id="overlay">Popup ki ijazat</button>
   <button id="battery">Battery limit hatayein</button>
+  <label>Extra ijazat wale features</label>
+  <button id="autosend">WhatsApp khud send: OFF</button>
+  <button id="notes">Messages sunane ki ijazat</button>
+  <button id="callnames">Call par naam: OFF</button>
+  <small>"Khud send" se WhatsApp account par risk ho sakta hai.</small><br>
   <small>Popup ON ho to mic background me chalta rehta hai aur battery zyada lagti hai.</small>
   <button id="close">Wapas</button>
 </div>
 <script>
 const $=id=>document.getElementById(id);
 const app=window.Android;
-let chat=[],lists={memory:[],tasks:[]},view='chat',mode='idle',wake=false;
+let chat=[],lists={memory:[],tasks:[]},view='chat',mode='idle',wake=false,auto=false,names=false;
 const titles={chat:'Chat',memory:'Memory',tasks:'Kaam'};
 const texts={idle:'Bolo, me sun rahi hun...',listening:'Sun rahi hun...',speaking:'Bol rahi hun...',thinking:'Soch rahi hun...'};
 function row(who,t){return Object.assign(document.createElement('p'),{className:who,textContent:t})}
@@ -190,6 +195,7 @@ const ui={
   settings(o){wake=o.wake;$('gs').textContent=o.gemini?'✓ save hai':'';$('es').textContent=o.eleven?'✓ save hai':'';
     $('wake').textContent=wake?'ON (band karne ke liye dabayein)':'OFF (chalane ke liye dabayein)';
     $('overlay').textContent=o.overlay?'Popup ijazat ✓':'Popup ki ijazat dein';
+    auto=o.autosend;names=o.callnames;$('autosend').textContent='WhatsApp khud send: '+(auto?'ON':'OFF');$('callnames').textContent='Call par naam: '+(names?'ON':'OFF');$('notes').textContent=o.notes?'Messages sunane ki ijazat ✓':'Messages sunane ki ijazat dein';
     $('battery').textContent=o.battery?'Battery limit hati hui ✓':'Battery limit hatayein'}
 };
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.v;app&&app.lists();render()});
@@ -204,6 +210,9 @@ $('test').onclick=()=>app&&app.testVoice();
 $('wake').onclick=()=>app&&app.setWake(!wake);
 $('overlay').onclick=()=>app&&app.overlayPermission();
 $('battery').onclick=()=>app&&app.batteryPermission();
+$('autosend').onclick=()=>app&&app.setAutoSend(!auto);
+$('notes').onclick=()=>app&&app.notesPermission();
+$('callnames').onclick=()=>app&&app.setCallNames(!names);
 const x=$('orb').getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let energy=0,turn=0;
 function ring(r,w,from,len,color){x.strokeStyle=color;x.lineWidth=w;x.beginPath();x.arc(300,300,r,from,from+len);x.stroke()}

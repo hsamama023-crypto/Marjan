@@ -22,6 +22,13 @@ import android.media.MediaPlayer
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.provider.AlarmClock
+import android.provider.ContactsContract
+import android.telephony.TelephonyManager
+import androidx.core.app.NotificationManagerCompat
+import java.util.Calendar
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -112,8 +119,101 @@ object Parser {
     private const val MSG = "message|msg|messege|massage|whatsapp|whats app|watsapp|sms|میسج|میسیج|مسیج|پیغام|واٹس ایپ|واٹس اپ|واٹساپ|ایس ایم ایس"
     private const val VERB = "bhejo|bhej do|bhej dein|karo|kro|kar do|kardo|likho|send karo|send kro|بھیجو|بھیج دو|بھیج دیں|کرو|کر دو|کردو|لکھو"
 
+    private fun digits(s: String): String {
+        var t = s.map { c -> if (c in '۰'..'۹') '0' + (c - '۰') else c }.joinToString("")
+        val words = mapOf("ek" to 1, "do" to 2, "teen" to 3, "char" to 4, "chaar" to 4, "panch" to 5, "paanch" to 5, "chay" to 6, "che" to 6,
+            "saat" to 7, "aath" to 8, "nau" to 9, "das" to 10, "gyarah" to 11, "barah" to 12,
+            "ایک" to 1, "دو" to 2, "تین" to 3, "چار" to 4, "پانچ" to 5, "چھ" to 6, "سات" to 7, "آٹھ" to 8, "نو" to 9, "دس" to 10, "گیارہ" to 11, "بارہ" to 12)
+        // sirf waqt wale lafz se pehle, taake "kar do" number na bane
+        for ((w, n) in words) t = t.replace(Regex("(?<=^| )$w(?= (?:$UNIT)(?: |$))"), "$n")
+        return t
+    }
+
+    private const val UNIT = "baje|bajay|بجے|minute|minat|min|منٹ|ghante|ghanta|گھنٹے|گھنٹہ|second|seconds|سیکنڈ"
+    private const val REL = "(\\d+) (minute|minutes|minat|min|منٹ|ghante|ghanta|گھنٹے|گھنٹہ|second|seconds|سیکنڈ)"
+    private const val CLOCK = "(?:(saadhe|sadhay|ساڑھے) )?(\\d{1,2})(?:[: ](\\d{2}))? (?:baje|bajay|بجے)"
+
+    fun duration(s: String): Int? {
+        val m = Regex(REL).find(digits(clean(s))) ?: return null
+        val n = m.groupValues[1].toIntOrNull() ?: return null
+        val u = m.groupValues[2]
+        return when {
+            u.startsWith("g") || u.startsWith("گ") -> n * 3600
+            u.startsWith("s") || u.startsWith("س") -> n
+            else -> n * 60
+        }
+    }
+
+    /** "subah 7 baje", "10 minute baad" -> waqt (millis) */
+    fun whenAt(s: String, now: Long = System.currentTimeMillis()): Long? {
+        val t = digits(clean(s))
+        val m = Regex(CLOCK).find(t) ?: return duration(t)?.let { now + it * 1000L }
+        var hour = m.groupValues[2].toInt()
+        val minute = if (m.groupValues[1].isNotEmpty()) 30 else m.groupValues[3].toIntOrNull() ?: 0
+        if (hour > 23 || minute > 59) return null
+        val am = has(t, "subah", "subha", "صبح")
+        val pm = has(t, "sham", "shaam", "raat", "dopahar", "شام", "رات", "دوپہر")
+        if (pm && hour < 12 && !(has(t, "raat", "رات") && hour < 4)) hour += 12
+        if (has(t, "raat", "رات") && hour == 12) hour = 0
+        if (am && hour == 12) hour = 0
+        val c = java.util.Calendar.getInstance()
+        c.timeInMillis = now
+        c.set(java.util.Calendar.HOUR_OF_DAY, hour)
+        c.set(java.util.Calendar.MINUTE, minute)
+        c.set(java.util.Calendar.SECOND, 0)
+        c.set(java.util.Calendar.MILLISECOND, 0)
+        val tomorrow = has(t, "kal", "کل")
+        if (tomorrow) c.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        // subah/sham na bola ho to agla aane wala waqt
+        while (c.timeInMillis <= now) {
+            c.add(java.util.Calendar.HOUR_OF_DAY, if (!am && !pm && hour <= 12) 12 else 24)
+        }
+        return c.timeInMillis
+    }
+
+    private fun reminderText(t: String): String = digits(t)
+        .replace(Regex("$CLOCK|$REL"), " ")
+        .replace(Regex("(?<=^| )(?:mujhe|مجھے|yaad dilana|yaad dila dena|yaad dila do|yaad karana|yaad karwana|یاد دلانا|یاد دلا دینا|یاد دلا دو|یاد کرانا|یاد کروانا|subah|subha|صبح|sham|shaam|شام|raat|رات|dopahar|دوپہر|kal|کل|aaj|آج|ko|کو|baad|بعد|me|mein|میں)(?= |$)"), " ")
+        .replace(Regex("\\s+"), " ").trim()
+
+    /** Phone ke kaam: alarm, torch, volume, maps, apps... */
+    private fun device(t: String): Cmd? {
+        Regex("^(.+?) (?:ko|کو) (?:(?:whatsapp|whats app|واٹس ایپ|واٹس اپ|واٹساپ)(?: (?:pe|par|پر|پہ))? )?(video |ویڈیو )(?:call|کال)(?: |$)").find(t)?.let {
+            return Cmd("wacall", it.groupValues[1], channel = "video")
+        }
+        Regex("^(.+?) (?:ko|کو) (?:whatsapp|whats app|واٹس ایپ|واٹس اپ|واٹساپ)(?: (?:pe|par|پر|پہ))? (?:call|کال)(?: |$)").find(t)?.let {
+            return Cmd("wacall", it.groupValues[1], channel = "voice")
+        }
+        if (Regex("^.+? (?:ko|کو) (?:message|msg|sms|whatsapp|میسج|واٹس ایپ|ایس ایم ایس)").containsMatchIn(t)) return null
+        if (has(t, "yaad dilana", "yaad dila dena", "yaad dila do", "yaad karana", "yaad karwana", "یاد دلانا", "یاد دلا دینا", "یاد دلا دو", "یاد کرانا", "یاد کروانا") && whenAt(t) != null)
+            return Cmd("reminder", text = reminderText(t), channel = t)
+        if (has(t, "timer", "ٹائمر")) return Cmd("timer", channel = t)
+        if (has(t, "alarm", "الارم", "jagana", "jaga dena", "jaga do", "جگانا", "جگا دینا", "جگا دو")) return Cmd("alarm", channel = t)
+        if (has(t, "torch", "flash", "flashlight", "ٹارچ", "فلیش"))
+            return Cmd("torch", text = if (has(t, "band", "off", "bujha", "bujhao", "بند", "آف", "بجھا", "بجھاؤ")) "off" else "on")
+        if (has(t, "volume", "awaaz", "awaz", "والیوم", "آواز")) {
+            val v = when {
+                has(t, "full", "فل", "poori", "پوری") -> "full"
+                has(t, "band", "mute", "بند") -> "mute"
+                has(t, "barhao", "barha", "tez", "zyada", "oonchi", "up", "بڑھاؤ", "بڑھا", "تیز", "زیادہ", "اونچی") -> "up"
+                has(t, "kam", "ahista", "halki", "down", "کم", "آہستہ", "ہلکی") -> "down"
+                else -> ""
+            }
+            if (v.isNotEmpty()) return Cmd("volume", text = v)
+        }
+        if (has(t, "notification", "notifications", "نوٹیفکیشن", "نوٹیفیکیشن") ||
+            (has(t, "messages", "message", "msg", "میسج", "میسجز", "پیغامات") && has(t, "sunao", "parho", "padho", "batao", "سناؤ", "پڑھو", "بتاؤ"))) return Cmd("notes")
+        Regex("^(.+?) (?:ka|کا) (?:rasta|raasta|راستہ|راستا)(?: |$)").find(t)?.let {
+            return Cmd("maps", text = it.groupValues[1].replace(Regex("^(?:mujhe|مجھے) "), ""))
+        }
+        if (has(t, "mera ghar", "ghar ka pata", "میرا گھر", "گھر کا پتہ") && has(t, "hai", "ہے") && !has(t, "kahan", "کہاں", "kya", "کیا"))
+            return Cmd("home", text = t.replace(Regex("(?<=^| )(?:mera ghar|ghar ka pata|میرا گھر|گھر کا پتہ|yaad rakho|یاد رکھو|hai|ہے|ke|کہ)(?= |$)"), " ").replace(Regex("\\s+"), " ").trim())
+        return null
+    }
+
     fun parse(raw: String): Cmd {
         val t = clean(raw)
+        device(t)?.let { return it }
 
         // Message: "Ali ko whatsapp karo main aa raha hu"
         Regex("^(.+?) (?:ko|کو) (?:(?:ek|ایک) )?(?:$MSG)(?=\\s|$)(.*)$").find(t)?.let { m ->
@@ -151,9 +251,11 @@ object Parser {
                 "چلاؤ", "چلا", "لگاؤ", "لگا", "دکھاؤ", "سناؤ", "کھولو", "سرچ", "کرو", "دو", "پر", "پہ", "کوئی", "کا", "کی")
             return Cmd("youtube", text = t.split(" ").filter { it !in skip }.joinToString(" "))
         }
-        if (has(t, "whatsapp", "واٹس ایپ", "واٹس اپ") && play) return Cmd("open", text = "whatsapp")
-        if (has(t, "instagram", "انسٹاگرام", "انسٹا گرام") && play) return Cmd("open", text = "instagram")
-        if (has(t, "calendar", "کیلنڈر") && play) return Cmd("open", text = "calendar")
+        if (t in listOf("whatsapp", "whats app", "واٹس ایپ", "واٹس اپ")) return Cmd("open", text = "whatsapp")
+        Regex("^(.+?) (?:kholo|kholen|kholein|khol do|kholdo|open karo|open kro|open|کھولو|کھولیں|کھول دو|اوپن کرو)$").find(t)?.let {
+            return Cmd("open", text = it.groupValues[1].replace(Regex("^(?:mera|meri|میرا|میری) "), ""))
+        }
+        Regex("^open (.+)$").find(t)?.let { return Cmd("open", text = it.groupValues[1]) }
         if (has(t, "time", "waqt", "ٹائم", "وقت") && has(t, "kya", "کیا", "batao", "بتاؤ", "hua", "ہوا")) return Cmd("time")
         return Cmd("chat", text = raw.trim())
     }
@@ -230,6 +332,8 @@ object Marjan {
     private var tts: TextToSpeech? = null
     private var ttsDone: (() -> Unit)? = null
     private var voiceWarned = false
+    private var inCall = false
+    private var torchCamera: String? = null
     var state = "idle"
         private set
 
@@ -262,6 +366,12 @@ object Marjan {
     var elevenKey: String
         get() = prefs().getString("eleven", "") ?: ""
         set(v) { prefs().edit().putString("eleven", v).remove("voice").apply(); voiceWarned = false }
+    var autoSend: Boolean
+        get() = prefs().getBoolean("autosend", false)
+        set(v) { prefs().edit().putBoolean("autosend", v).apply() }
+    var callNames: Boolean
+        get() = prefs().getBoolean("callnames", false)
+        set(v) { prefs().edit().putBoolean("callnames", v).apply() }
     var wakeEnabled: Boolean
         get() = prefs().getBoolean("wake", false)
         set(v) { prefs().edit().putBoolean("wake", v).apply() }
@@ -363,6 +473,24 @@ object Marjan {
 
     fun cancelSession() { stopSpeaking(); endSession() }
 
+    // ---------- Aane wali call ----------
+    fun callState(ringing: Boolean, active: Boolean, name: String?) {
+        inCall = ringing || active
+        if (inCall) {
+            micOn = false
+            if (session) endSession()
+            stopSpeaking()
+            stopListening()
+            setState("idle")
+            if (ringing && name != null && callNames) {
+                tts?.speak("$name کی کال آ رہی ہے", TextToSpeech.QUEUE_FLUSH, null, "ring")
+            }
+        } else {
+            try { tts?.stop() } catch (_: Exception) {}
+            resume()
+        }
+    }
+
     // ---------- Apna mic (bina Google popup) ----------
     private fun setMuted(on: Boolean) {
         if (on == muted) return
@@ -396,6 +524,7 @@ object Marjan {
     fun resume() {
         if (busy || listening) return
         main.removeCallbacks(retry)
+        if (inCall) { setState("idle"); return }
         val mode = mode()
         if (mode == null) { setState("idle"); return }
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -508,12 +637,12 @@ object Marjan {
         resume()
     }
 
-    fun speak(text: String, then: () -> Unit = {}) {
+    fun speak(text: String, who: String = "marjan", then: () -> Unit = {}) {
         stopSpeaking()
         stopListening()
         busy = true
         val id = job
-        chat("marjan", text)
+        chat(who, text)
         val key = elevenKey
         if (key.isEmpty() || !online()) { phoneVoice(id, text, then); return }
         setState("thinking")
@@ -626,6 +755,15 @@ object Marjan {
             "showMemory" -> readOut("memory", "یہ باتیں یاد ہیں", "ابھی کچھ یاد کرنے کو نہیں کہا۔")
             "showTasks" -> readOut("tasks", "آپ کے کام", "ابھی کوئی کام نہیں لکھا۔")
             "open" -> openApp(c.text)
+            "wacall" -> resolve(Pending("", "wa-${c.channel}", c.name))
+            "reminder" -> reminder(c.text, c.channel)
+            "alarm" -> alarm(c.channel)
+            "timer" -> timer(c.channel)
+            "torch" -> torch(c.text == "on")
+            "volume" -> volume(c.text)
+            "notes" -> notes()
+            "maps" -> maps(c.text)
+            "home" -> saveHome(c.text)
             "time" -> done("ابھی وقت ہے " + SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date())) {}
             else -> if (!sweet(Parser.clean(text))) gemini(text)
         }
@@ -639,7 +777,7 @@ object Marjan {
             "name" -> {
                 p.name = Parser.clean(text).removeSuffix(" کو").removeSuffix(" ko")
                 pending = null
-                if (p.action == "call") call(p.name) else message(p)
+                if (p.action == "msg") message(p) else if (p.action == "call") call(p.name) else resolve(p)
             }
             "body" -> { p.body = text.trim(); pending = null; message(p) }
             "channel" -> {
@@ -649,7 +787,13 @@ object Marjan {
             }
             "query" -> {
                 pending = null
-                if (p.action == "youtube") youtube(Parser.clean(text)) else remember("tasks", text)
+                when (p.action) {
+                    "youtube" -> youtube(Parser.clean(text))
+                    "alarm" -> alarm(Parser.clean(text))
+                    "timer" -> timer(Parser.clean(text))
+                    "home" -> { saveHomeText(text.trim()); maps("ghar") }
+                    else -> remember("tasks", text)
+                }
             }
             "pick" -> {
                 var i = Parser.ordinal(text)
@@ -667,7 +811,11 @@ object Marjan {
                 true -> {
                     pending = null
                     options(emptyList())
-                    if (p.name == "sms-ok") sendSms(p.person!!, p.body) else proceed(p)
+                    when (p.name) {
+                        "sms-ok" -> sendSms(p.person!!, p.body)
+                        "wa-ok" -> whatsapp(p.person!!, p.body, true)
+                        else -> proceed(p)
+                    }
                 }
                 false -> done("ٹھیک ہے، رہنے دیا")
                 null -> ask(p, "ہاں یا نہیں؟", listOf("Haan", "Nahi"))
@@ -739,6 +887,7 @@ object Marjan {
 
     private fun proceed(p: Pending) {
         val who = p.person ?: return
+        if (p.action.startsWith("wa-")) return whatsappCall(who, p.action == "wa-video")
         if (p.action == "call") {
             if (ContextCompat.checkSelfPermission(app, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
                 return done("کال کی اجازت دیں")
@@ -753,19 +902,147 @@ object Marjan {
             p.channel.isEmpty() -> ask(Pending("channel", "msg", who.name, p.body, person = who), "واٹس ایپ کروں یا ایس ایم ایس؟", listOf("WhatsApp", "SMS"))
             p.channel == "sms" -> ask(Pending("confirm", "msg", "sms-ok", p.body, "sms", who),
                 "${who.name} کو ایس ایم ایس: ${p.body}۔ بھیج دوں؟", listOf("Haan", "Nahi"))
-            else -> {
-                var n = who.number
-                n = if (n.startsWith("00")) n.drop(2) else if (n.startsWith("0")) "92" + n.drop(1) else n.removePrefix("+")
-                micOn = false
-                done("واٹس ایپ کھول دیا ہے، سینڈ کا بٹن دبا دیں") {
-                    val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$n?text=${Uri.encode(p.body)}"))
-                    listOf("com.whatsapp", "com.whatsapp.w4b")
-                        .firstOrNull { app.packageManager.getLaunchIntentForPackage(it) != null }
-                        ?.let { i.setPackage(it) }
-                    launch(i)
-                }
-            }
+            autoSend && canAutoSend() -> ask(Pending("confirm", "msg", "wa-ok", p.body, "whatsapp", who),
+                "${who.name} کو واٹس ایپ: ${p.body}۔ بھیج دوں؟", listOf("Haan", "Nahi"))
+            else -> whatsapp(who, p.body, false)
         }
+    }
+
+    fun canAutoSend(): Boolean = (Settings.Secure.getString(app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
+        .contains("${app.packageName}/")
+
+    private fun waPackage(): String? = listOf("com.whatsapp", "com.whatsapp.w4b")
+        .firstOrNull { app.packageManager.getLaunchIntentForPackage(it) != null }
+
+    private fun whatsapp(who: Person, body: String, auto: Boolean) {
+        var n = who.number
+        n = if (n.startsWith("00")) n.drop(2) else if (n.startsWith("0")) "92" + n.drop(1) else n.removePrefix("+")
+        micOn = false
+        done(if (auto) "بھیج رہی ہوں" else "واٹس ایپ کھول دیا ہے، سینڈ کا بٹن دبا دیں") {
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$n?text=${Uri.encode(body)}"))
+            waPackage()?.let { i.setPackage(it) }
+            if (auto) SendService.arm(body)
+            launch(i)
+        }
+    }
+
+    private fun whatsappCall(who: Person, video: Boolean) {
+        val mime = "vnd.android.cursor.item/vnd.com.whatsapp.voip." + if (video) "video.call" else "call"
+        var id: Long? = null
+        app.contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data._ID),
+            "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.Data.DISPLAY_NAME} = ?", arrayOf(mime, who.name), null)?.use {
+            if (it.moveToFirst()) id = it.getLong(0)
+        }
+        val row = id ?: return done("${who.name} کا واٹس ایپ کال والا نمبر نہیں ملا")
+        micOn = false
+        done("${who.name} کو واٹس ایپ کال کر رہی ہوں") {
+            launch(Intent(Intent.ACTION_VIEW)
+                .setDataAndType(Uri.parse("content://com.android.contacts/data/$row"), mime)
+                .setPackage("com.whatsapp"))
+        }
+    }
+
+    private fun reminder(text: String, said: String) {
+        val at = Parser.whenAt(said) ?: return done("وقت سمجھ نہیں آیا")
+        Reminders.add(app, text.ifEmpty { "یاد دہانی" }, at)
+        done("ٹھیک ہے، " + SimpleDateFormat("d MMM h:mm a", Locale.ENGLISH).format(Date(at)) + " پر یاد دلا دوں گی۔ ہو گیا")
+    }
+
+    private fun alarm(said: String) {
+        val at = Parser.whenAt(said) ?: return ask(Pending("query", "alarm"), "کتنے بجے کا الارم؟")
+        val c = Calendar.getInstance().apply { timeInMillis = at }
+        done("الارم لگا رہی ہوں، " + SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date(at))) {
+            launch(Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, c.get(Calendar.HOUR_OF_DAY))
+                .putExtra(AlarmClock.EXTRA_MINUTES, c.get(Calendar.MINUTE))
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "Marjan")
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+        }
+    }
+
+    private fun timer(said: String) {
+        val seconds = Parser.duration(said)?.takeIf { it in 1..86400 }
+            ?: return ask(Pending("query", "timer"), "کتنے منٹ کا ٹائمر؟")
+        done("ٹائمر لگا دیا۔ ہو گیا") {
+            launch(Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+        }
+    }
+
+    private fun torch(on: Boolean) {
+        try {
+            val cameras = app.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val id = torchCamera ?: cameras.cameraIdList.first {
+                cameras.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            torchCamera = id
+            cameras.setTorchMode(id, on)
+            done(if (on) "ٹارچ جلا دی" else "ٹارچ بند کر دی")
+        } catch (_: Exception) { done("ٹارچ نہیں چلی") }
+    }
+
+    private fun volume(how: String) {
+        setMuted(false)
+        try {
+            val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            val now = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val step = maxOf(1, max / 5)
+            val next = when (how) { "full" -> max; "mute" -> 0; "up" -> minOf(max, now + step); else -> maxOf(0, now - step) }
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, next, AudioManager.FLAG_SHOW_UI)
+            done("کر دیا")
+        } catch (_: Exception) { done("آواز تبدیل نہیں ہوئی") }
+    }
+
+    private fun notes() {
+        if (!NotificationManagerCompat.getEnabledListenerPackages(app).contains(app.packageName))
+            return done("Settings میں نوٹیفکیشن کی اجازت دیں")
+        val list = NoteService.take()
+        if (list.isEmpty()) return done("کوئی نیا میسج نہیں")
+        pending = null
+        // "note" wali lines Gemini ko history me nahi jati
+        speak(list.joinToString("۔ "), who = "note") { if (session) endSession() }
+    }
+
+    private fun saveHomeText(address: String) { prefs().edit().putString("home", address).apply() }
+
+    private fun saveHome(address: String) {
+        if (address.isEmpty()) return done("پتہ سمجھ نہیں آیا")
+        saveHomeText(address)
+        done("گھر کا پتہ یاد رکھ لیا۔ ہو گیا")
+    }
+
+    private fun maps(where: String) {
+        var place = where
+        if (Parser.clean(where) in listOf("ghar", "گھر", "apne ghar", "اپنے گھر", "home")) {
+            place = prefs().getString("home", "") ?: ""
+            if (place.isEmpty()) return ask(Pending("query", "home"), "گھر کا پتہ کیا ہے؟")
+        }
+        micOn = false
+        done("راستہ دکھا رہی ہوں") {
+            launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=" + Uri.encode(place))))
+        }
+    }
+
+    // Urdu me bole gaye app ke naam
+    private val appNames = mapOf("واٹس ایپ" to "whatsapp", "واٹس اپ" to "whatsapp", "یوٹیوب" to "youtube", "یو ٹیوب" to "youtube",
+        "انسٹاگرام" to "instagram", "انسٹا گرام" to "instagram", "فیس بک" to "facebook", "کیمرہ" to "camera", "کیمرا" to "camera",
+        "سیٹنگ" to "settings", "سیٹنگز" to "settings", "گیلری" to "gallery", "کروم" to "chrome", "ٹک ٹاک" to "tiktok", "میپس" to "maps",
+        "نقشہ" to "maps", "کیلکولیٹر" to "calculator", "گھڑی" to "clock", "کیلنڈر" to "calendar", "فون" to "phone", "پلے سٹور" to "play store")
+
+    private fun findApp(spoken: String): String? {
+        val pm = app.packageManager
+        val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
+        val name = appNames[spoken] ?: spoken
+        fun flat(s: String) = Parser.clean(s).replace(" ", "")
+        val want = flat(name)
+        if (want.isEmpty()) return null
+        val key = Parser.skeleton(want)
+        val hit = apps.filter { flat(it.first) == want }.ifEmpty { apps.filter { want.length > 2 && flat(it.first).contains(want) } }
+            .ifEmpty { apps.filter { key.length > 1 && Parser.skeleton(flat(it.first)) == key } }
+        return hit.minByOrNull { it.first.length }?.second
     }
 
     private fun sendSms(who: Person, body: String) {
@@ -813,16 +1090,10 @@ object Marjan {
     }
 
     private fun openApp(which: String) {
+        val intent = findApp(which)?.let { app.packageManager.getLaunchIntentForPackage(it) }
+            ?: return done("$which نام کی ایپ نہیں ملی")
         micOn = false
-        done("کر دیا، کھول رہی ہوں") {
-            val intent = when (which) {
-                "whatsapp" -> app.packageManager.getLaunchIntentForPackage("com.whatsapp")
-                    ?: app.packageManager.getLaunchIntentForPackage("com.whatsapp.w4b")
-                "instagram" -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com"))
-                else -> Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time/" + System.currentTimeMillis()))
-            }
-            if (intent != null) launch(intent) else speak("واٹس ایپ نہیں ملا")
-        }
+        done("کر دیا، کھول رہی ہوں") { launch(intent) }
     }
 
     private fun remember(key: String, text: String) {
@@ -859,7 +1130,7 @@ object Marjan {
         busy = true
         val id = ++job
         setState("thinking")
-        val past = history.dropLast(1).takeLast(8)
+        val past = history.dropLast(1).filter { it.first != "note" }.takeLast(8)
         val notes = "Memory: ${items("memory").takeLast(30)}\nTasks: ${items("tasks").takeLast(30)}\nAaj: ${Date()}"
         net.execute {
             val result = runCatching { Cloud.think(key, past, notes, text) }
@@ -1009,6 +1280,35 @@ class VoiceService : Service(), Ui {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private val calls = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
+                TelephonyManager.EXTRA_STATE_RINGING -> {
+                    @Suppress("DEPRECATION")
+                    val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
+                    Marjan.callState(true, false, number?.let { caller(it) })
+                }
+                TelephonyManager.EXTRA_STATE_OFFHOOK -> Marjan.callState(false, true, null)
+                TelephonyManager.EXTRA_STATE_IDLE -> Marjan.callState(false, false, null)
+            }
+        }
+    }
+
+    private fun caller(number: String): String {
+        try {
+            val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+            contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) return it.getString(0)
+            }
+        } catch (_: Exception) {}
+        return "انجان نمبر"
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ContextCompat.registerReceiver(this, calls, IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Marjan.init(this)
         if (intent?.action == STOP) {
@@ -1130,6 +1430,7 @@ class VoiceService : Service(), Ui {
 
     override fun onDestroy() {
         hide()
+        try { unregisterReceiver(calls) } catch (_: Exception) {}
         if (Marjan.popupUi === this) Marjan.popupUi = null
         lock?.let { if (it.isHeld) it.release() }
         lock = null
