@@ -363,6 +363,7 @@ object Marjan {
     private var voiceWarned = false
     private var lastPerson: Person? = null
     private var inCall = false
+    private var callMode = false
     private var torchCamera: String? = null
     var state = "idle"
         private set
@@ -521,6 +522,40 @@ object Marjan {
 
     fun cancelSession() { stopSpeaking(); endSession() }
 
+    fun call(on: Boolean) {
+        callMode = on
+        stopSpeaking()
+        stopListening()
+        if (on) {
+            micOn = false
+            silences = 0
+            speak("جی $userName، میں سن رہی ہوں") { if (callMode && appVisible) micOn = true }
+        } else {
+            micOn = false
+            resume()
+        }
+    }
+
+    /** lamba AI kaam (tasveer, voice note): soch kar jawab bolti hai */
+    fun external(label: String, fail: String, work: () -> String?) {
+        stopSpeaking()
+        stopListening()
+        micOn = false
+        pending = null
+        chat("you", label)
+        busy = true
+        val id = ++job
+        setState("thinking")
+        net.execute {
+            val answer = runCatching(work).getOrNull()
+            main.post {
+                if (id != job) return@post
+                busy = false
+                speak(answer ?: fail)
+            }
+        }
+    }
+
     // ---------- Aane wali call ----------
     fun callState(ringing: Boolean, active: Boolean, name: String?) {
         inCall = ringing || active
@@ -646,7 +681,7 @@ object Marjan {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 silences++
                 if (mode == "session" && silences >= 2) endSession()
-                else if (mode == "chat" && silences >= 5) { micOn = false; resume() }
+                else if (mode == "chat" && silences >= 5 && !callMode) { micOn = false; resume() }
                 else again(if (mode == "wake") 250 else 400)
             }
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> {
@@ -715,6 +750,7 @@ object Marjan {
         player = mp
         mp.setOnCompletionListener { finish(id, then) }
         setState("speaking")
+        Media.applySpeed(app, mp)
         mp.start()
     }
 
@@ -734,6 +770,7 @@ object Marjan {
     private fun phoneVoice(id: Int, text: String, then: () -> Unit) {
         setState("speaking")
         ttsDone = { finish(id, then) }
+        tts?.setSpeechRate(Media.speed(app))
         val ok = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "m$id") == TextToSpeech.SUCCESS
         // awaaz na ho ya callback na aaye to bhi atke nahi
         main.postDelayed({ finish(id, then) }, if (ok) 4000L + text.length * 130L else 1200L)

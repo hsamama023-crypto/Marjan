@@ -20,6 +20,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -68,6 +69,7 @@ class MainActivity : AppCompatActivity(), Ui {
         web.addJavascriptInterface(Pro(this), "Pro")
         web.loadUrl("file:///android_asset/index.html")
         setContentView(web)
+        if (savedInstanceState == null) takeShare(intent)
 
         val wanted = mutableListOf(
             Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
@@ -75,6 +77,42 @@ class MainActivity : AppCompatActivity(), Ui {
         if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing = wanted.filterNot { granted(it) }
         if (missing.isNotEmpty() && savedInstanceState == null) ask.launch(missing.toTypedArray())
+    }
+
+    /** voice note: app se chuni hui ya WhatsApp se share ki hui */
+    fun voiceNote(uri: Uri) {
+        val mime = contentResolver.getType(uri)?.substringBefore(';') ?: "audio/ogg"
+        val name = Marjan.userName
+        Marjan.external("🎧 Voice note", "وائس نوٹ سمجھ نہیں آیا۔ Gemini key اور نیٹ چیک کریں۔") {
+            val bytes = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+            if (bytes.size > 10_000_000) "یہ آڈیو بہت بڑی ہے" else Media.ask(Marjan.geminiKey, bytes, mime,
+                "Tum Marjan ho. Ye voice note $name ne sunaya hai. Urdu script me batao us me kya kaha gaya, phir chhota sa mashwara ya jawab do. Markdown mat likho.")
+        }
+    }
+
+    private var shared: Uri? = null
+
+    private fun takeShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("audio/") != true) return
+        @Suppress("DEPRECATION")
+        shared = intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        intent.action = null
+        if (ready) askShare()
+    }
+
+    private fun askShare() {
+        val uri = shared ?: return
+        shared = null
+        AlertDialog.Builder(this)
+            .setMessage("Ye audio jawab ke liye Google Gemini ko bheji jayegi. Bhejein?")
+            .setPositiveButton("Haan") { _, _ -> voiceNote(uri) }
+            .setNegativeButton("Nahi", null)
+            .show()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeShare(intent)
     }
 
     private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
@@ -181,6 +219,7 @@ class MainActivity : AppCompatActivity(), Ui {
             onState(Marjan.state)
             pushLists()
             pushSettings()
+            if (shared != null) { greet = false; askShare() }
             if (greet) { greet = false; Marjan.greet() }
         }
 

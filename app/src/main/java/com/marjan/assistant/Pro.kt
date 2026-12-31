@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,6 +25,7 @@ class Pro(private val act: MainActivity) {
             when (group) {
                 "chat" -> chat(action, args)
                 "look" -> look(action)
+                "voice" -> voice(action, args)
                 else -> null
             }
         }
@@ -60,6 +62,19 @@ class Pro(private val act: MainActivity) {
             }
             else -> null
         }
+    }
+
+    private fun voice(action: String, a: JSONObject): Any? = when (action) {
+        "speed" -> Media.speed(act).toDouble()
+        "setSpeed" -> Media.setSpeed(act, a.getDouble("v").toFloat())
+        "call" -> {
+            val on = a.getBoolean("on")
+            if (on) act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            Marjan.call(on)
+        }
+        "note" -> act.pick(arrayOf("audio/*")) { act.voiceNote(it) }
+        else -> null
     }
 
     private val wallpaper get() = File(act.filesDir, "wallpaper.jpg")
