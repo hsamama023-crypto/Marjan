@@ -58,7 +58,7 @@ object Reminders {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) { Reminders.restore(context); return }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) { Reminders.restore(context); Daily.restore(context); return }
         val text = intent.getStringExtra("text") ?: return
         val id = intent.getIntExtra("id", 0)
         Reminders.done(context, id)

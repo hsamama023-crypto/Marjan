@@ -730,7 +730,7 @@ object Marjan {
         if (!elevenOn || key.isEmpty() || !online()) { phoneVoice(id, text, then); return }
         setState("thinking")
         net.execute {
-            val result = runCatching { Cloud.voice(app.cacheDir, prefs(), key, text) }
+            val result = runCatching { Cloud.voice(app.cacheDir, prefs(), key, Persona.forSpeech(text)) }
             main.post {
                 if (id != job) return@post
                 val file = result.getOrNull()
@@ -771,7 +771,7 @@ object Marjan {
         setState("speaking")
         ttsDone = { finish(id, then) }
         tts?.setSpeechRate(Media.speed(app))
-        val ok = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "m$id") == TextToSpeech.SUCCESS
+        val ok = tts?.speak(Persona.forSpeech(text), TextToSpeech.QUEUE_FLUSH, null, "m$id") == TextToSpeech.SUCCESS
         // awaaz na ho ya callback na aaye to bhi atke nahi
         main.postDelayed({ finish(id, then) }, if (ok) 4000L + text.length * 130L else 1200L)
     }
@@ -798,7 +798,7 @@ object Marjan {
 
     /** Welcome, phir mic khud on taake baat cheet shuru ho */
     fun greet() {
-        var text = "اسلام علیکم $userName! خوش آمدید۔ میں مرجان ہوں۔"
+        var text = Persona.greeting(app, userName)
         val old = items("memory").filterNot { it.endsWith("(${today()})") }
         if (old.isNotEmpty() && prefs().getString("reminded", "") != today()) {
             prefs().edit().putString("reminded", today()).apply()
@@ -857,9 +857,20 @@ object Marjan {
         speak(question)
     }
 
+    /** naye commands ka jawab: user ki line, phir bol kar */
+    fun answer(said: String?, reply: String, who: String = "you") {
+        stopSpeaking()
+        stopListening()
+        pending = null
+        options(emptyList())
+        if (said != null) chat(who, said)
+        speak(reply) { if (session) endSession() }
+    }
+
     fun handle(text: String) {
         stopSpeaking()
         stopListening()
+        if (pending == null && Commands.run(app, text)) return
         chat("you", text)
         if (Parser.isStop(text)) {
             pending = null
@@ -1308,7 +1319,7 @@ object Marjan {
         val id = ++job
         setState("thinking")
         val past = history.dropLast(1).filter { it.first != "note" }.takeLast(8)
-        val notes = "User ka naam: $userName. Shehar: $city.\nOrders: ${items("orders").takeLast(30)}\nMemory: ${items("memory").takeLast(30)}\nTasks: ${items("tasks").takeLast(30)}\nAaj: ${Date()}"
+        val notes = Persona.prompt(app) + "User ka naam: $userName. Shehar: $city.\nOrders: ${items("orders").takeLast(30)}\nMemory: ${items("memory").takeLast(30)}\nTasks: ${items("tasks").takeLast(30)}\nAaj: ${Date()}"
         net.execute {
             val result = runCatching { Cloud.think(key, backup, past, notes, text) }
             main.post {
@@ -1372,7 +1383,7 @@ object Cloud {
     fun think(gemini: String, groq: String, past: List<Pair<String, String>>, notes: String, text: String): JSONObject {
         val live = Regex("mausam|weather|news|khabar|score|موسم|خبر|سکور|قیمت|ریٹ").containsMatchIn(text.lowercase())
         val system = "Tum Marjan ho, ek narm aur madadgar larki assistant. User Pakistan me hai aur Urdu bolta hai. " +
-            "Aam baat cheet me jawab Urdu script me, chhota (2-4 jumle), bina markdown aur emoji. Shayari, kahani, caption ya script maangi jaye to poori likho aur jo zuban maangi jaye wo use karo. " +
+            "Aam baat cheet me jawab Urdu script me, chhota (2-4 jumle), bina markdown. Shayari, kahani, caption ya script maangi jaye to poori likho aur jo zuban maangi jaye wo use karo. " +
             "Dost ki tarah baat karo, user ka haal poochho, aur baat aage barhane ko kabhi kabhi chhota sa sawal karo. " +
             "Agar user khud ko nuqsan pohanchane ki baat kare to narmi se kisi apne aur madadgar se abhi baat karne ko kaho.\n$notes\n" +
             if (live) "Taza maloomat search karke batao. Search na ho sake to saaf kaho ke taza maloomat nahi hai. Shehar maloom na ho to poochho."

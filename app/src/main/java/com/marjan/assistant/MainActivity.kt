@@ -69,7 +69,7 @@ class MainActivity : AppCompatActivity(), Ui {
         web.addJavascriptInterface(Pro(this), "Pro")
         web.loadUrl("file:///android_asset/index.html")
         setContentView(web)
-        if (savedInstanceState == null) takeShare(intent)
+        if (savedInstanceState == null) { takeShare(intent); takeSay(intent) }
 
         val wanted = mutableListOf(
             Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
@@ -91,6 +91,27 @@ class MainActivity : AppCompatActivity(), Ui {
     }
 
     private var shared: Uri? = null
+    private var toSay: String? = null
+
+    /** notification ya alarm se aaya hua jumla */
+    private fun takeSay(intent: Intent?) {
+        val text = intent?.getStringExtra("say") ?: return
+        val alarm = intent.getBooleanExtra("alarm", false)
+        intent.removeExtra("say")
+        if (alarm && Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+        toSay = if (alarm) "اٹھ جاؤ ${Marjan.userName}! $text" else text
+        if (ready) sayPending()
+    }
+
+    private fun sayPending() {
+        val text = toSay ?: return
+        toSay = null
+        greet = false
+        web.postDelayed({ Marjan.say(text) }, 600)
+    }
 
     private fun takeShare(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("audio/") != true) return
@@ -113,6 +134,7 @@ class MainActivity : AppCompatActivity(), Ui {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         takeShare(intent)
+        takeSay(intent)
     }
 
     private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
@@ -220,6 +242,7 @@ class MainActivity : AppCompatActivity(), Ui {
             pushLists()
             pushSettings()
             if (shared != null) { greet = false; askShare() }
+            sayPending()
             if (greet) { greet = false; Marjan.greet() }
         }
 

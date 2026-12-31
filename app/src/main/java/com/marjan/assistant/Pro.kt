@@ -26,6 +26,7 @@ class Pro(private val act: MainActivity) {
                 "chat" -> chat(action, args)
                 "look" -> look(action)
                 "voice" -> voice(action, args)
+                "persona" -> persona(action, args)
                 else -> null
             }
         }
@@ -75,6 +76,30 @@ class Pro(private val act: MainActivity) {
         }
         "note" -> act.pick(arrayOf("audio/*")) { act.voiceNote(it) }
         else -> null
+    }
+
+    private fun persona(action: String, a: JSONObject): Any? {
+        val c = act
+        val key = a.optString("key")
+        return when (action) {
+            "info" -> JSONObject().put("name", Persona.aiName(c)).put("style", Persona.style(c)).put("mood", Persona.mood(c))
+                .put("emoji", Persona.emoji(c)).put("angry", Persona.angry(c)).put("wall", Persona.prefs(c).getString("wall", "#3a2366"))
+            "set" -> {
+                if (key == "emoji") Persona.prefs(c).edit().putBoolean(key, a.getBoolean("value")).apply()
+                else if (key in listOf("mood", "style", "ainame", "wall")) Persona.prefs(c).edit().putString(key, a.getString("value")).apply()
+                null
+            }
+            "list" -> JSONArray(Persona.list(c, key))
+            "add" -> Persona.add(c, key, JSONObject().put("text", a.getString("text")))
+            "del" -> Persona.save(c, key, Persona.list(c, key).filter { it.optLong("at") != a.getLong("at") })
+            "midnight" -> {
+                val old = Daily.all(c).filter { it.getString("type") == "dua" }
+                if (old.isEmpty()) Daily.add(c, "dua", "رَبِّ زِدْنِي عِلْمًا۔ نئے دن کی دعا: اللہ آج کا دن خیر و برکت والا بنائے۔ آمین", 0, 0)
+                else old.forEach { Daily.remove(c, it.getInt("id")) }
+                old.isEmpty()
+            }
+            else -> null
+        }
     }
 
     private val wallpaper get() = File(act.filesDir, "wallpaper.jpg")
