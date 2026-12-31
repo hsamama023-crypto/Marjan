@@ -1424,10 +1424,7 @@ object Cloud {
 // ===================== BACKGROUND SERVICE + POPUP =====================
 
 class VoiceService : Service(), Ui {
-    private var popup: View? = null
-    private var status: TextView? = null
-    private var words: TextView? = null
-    private var orb: View? = null
+    private val popup by lazy { Popup(this) }
     private var lock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -1503,85 +1500,14 @@ class VoiceService : Service(), Ui {
             .build()
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun shape(fill: Int, stroke: Int, radius: Int) = GradientDrawable().apply {
-        setColor(fill)
-        setStroke(dp(2), stroke)
-        cornerRadius = dp(radius).toFloat()
-    }
-
-    private fun label(size: Float, color: Int) = TextView(this).apply {
-        textSize = size
-        setTextColor(color)
-        gravity = Gravity.CENTER
-    }
-
-    private fun show() {
-        if (popup != null || Marjan.appVisible || !Settings.canDrawOverlays(this)) return
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(16), dp(20), dp(16))
-            background = shape(Color.parseColor("#F2031222"), Color.parseColor("#35D6FF"), 24)
-        }
-        val ball = View(this).apply { background = shape(Color.parseColor("#0B4A68"), Color.parseColor("#35D6FF"), 40) }
-        card.addView(ball, LinearLayout.LayoutParams(dp(64), dp(64)))
-        ball.startAnimation(ScaleAnimation(0.85f, 1.15f, 0.85f, 1.15f,
-            Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f).apply {
-            duration = 700
-            repeatMode = Animation.REVERSE
-            repeatCount = Animation.INFINITE
-        })
-        val head = label(13f, Color.parseColor("#35D6FF")).apply { text = "MARJAN"; setPadding(0, dp(10), 0, 0) }
-        val text = label(17f, Color.parseColor("#D9F6FF")).apply { maxLines = 5 }
-        val close = label(13f, Color.parseColor("#FFB347")).apply {
-            this.text = "BAND KARO"
-            setPadding(dp(20), dp(10), dp(20), 0)
-            setOnClickListener { Marjan.cancelSession() }
-        }
-        card.addView(head)
-        card.addView(text)
-        card.addView(close)
-        @Suppress("DEPRECATION")
-        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else WindowManager.LayoutParams.TYPE_PHONE
-        val params = WindowManager.LayoutParams(
-            resources.displayMetrics.widthPixels - dp(32), WindowManager.LayoutParams.WRAP_CONTENT,
-            type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.BOTTOM; y = dp(80) }
-        try {
-            (getSystemService(Context.WINDOW_SERVICE) as WindowManager).addView(card, params)
-            card.startAnimation(AlphaAnimation(0f, 1f).apply { duration = 250 })
-            popup = card; status = head; words = text; orb = ball
-        } catch (_: Exception) {}
-    }
-
-    private fun hide() {
-        popup?.let {
-            try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(it) } catch (_: Exception) {}
-        }
-        popup = null; status = null; words = null; orb = null
-    }
-
-    override fun onSession(open: Boolean) { if (open) show() else hide() }
-    override fun onPartial(text: String) { words?.text = text }
-    override fun onChat(who: String, text: String) { words?.text = text }
+    override fun onSession(open: Boolean) { if (open) popup.show() else popup.hide() }
+    override fun onPartial(text: String) = popup.partial(text)
+    override fun onChat(who: String, text: String) = popup.say(who, text)
     override fun onOptions(options: List<String>) {}
-    override fun onState(state: String) {
-        val (name, color) = when (state) {
-            "listening" -> "SUN RAHI HUN..." to "#35D6FF"
-            "speaking" -> "BOL RAHI HUN" to "#FF5FD2"
-            "thinking" -> "SOCH RAHI HUN..." to "#B57CFF"
-            else -> "MARJAN" to "#35D6FF"
-        }
-        status?.text = name
-        status?.setTextColor(Color.parseColor(color))
-        orb?.background = shape(Color.parseColor("#0B4A68"), Color.parseColor(color), 40)
-    }
+    override fun onState(state: String) = popup.state(state)
 
     override fun onDestroy() {
-        hide()
+        popup.hide()
         try { unregisterReceiver(calls) } catch (_: Exception) {}
         if (Marjan.popupUi === this) Marjan.popupUi = null
         lock?.let { if (it.isHeld) it.release() }
