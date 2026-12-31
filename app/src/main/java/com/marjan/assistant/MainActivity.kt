@@ -48,6 +48,27 @@ class MainActivity : AppCompatActivity(), Ui {
         opener.launch(types)
     }
 
+    private var shot: ((Uri) -> Unit)? = null
+    private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        picking = false
+        if (ok) shot?.invoke(photoUri())
+    }
+
+    private fun photoUri(): Uri {
+        val dir = java.io.File(cacheDir, "share").apply { mkdirs() }
+        return androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", java.io.File(dir, "photo.jpg"))
+    }
+
+    /** phone ka camera app (CAMERA permission ki zaroorat nahi) */
+    fun shoot(then: (Uri) -> Unit) {
+        shot = then
+        picking = true
+        try { camera.launch(photoUri()) } catch (_: Exception) {
+            picking = false
+            toast("Camera app nahi mili")
+        }
+    }
+
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (!granted(Manifest.permission.RECORD_AUDIO)) toast("Mic ki permission zaroori hai")
         startWakeService()

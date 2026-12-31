@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import android.view.WindowManager
+import androidx.core.content.FileProvider
 import android.webkit.JavascriptInterface
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,6 +33,8 @@ class Pro(private val act: MainActivity) {
                 "data" -> data(action, args)
                 "daily" -> daily(action, args)
                 "kaam" -> kaam(action, args)
+                "music" -> music(action, args)
+                "maze" -> maze(action, args)
                 else -> null
             }
         }
@@ -138,6 +141,41 @@ class Pro(private val act: MainActivity) {
                 Persona.prefs(act).edit().putBoolean("lock", on).apply()
                 true
             }
+        }
+        else -> null
+    }
+
+    private fun music(action: String, a: JSONObject): Any? = when (action) {
+        "list" -> JSONObject().put("playing", Music.playing(act)).put("songs", JSONArray(Music.songs(act)))
+        "add" -> act.pick(arrayOf("audio/*")) { uri ->
+            runCatching { Music.addFile(act, uri) }
+            act.js("Maze.playlist()")
+        }
+        "play" -> a.getInt("i").let { i ->
+            val song = Music.songs(act).getOrNull(i)
+            when {
+                song == null -> false
+                song.has("uri") -> Music.play(act, i)
+                else -> { Marjan.openSong(song.getString("name") + " chalao", song.getString("name")); true }
+            }
+        }
+        "stop" -> Music.stop()
+        else -> null
+    }
+
+    private fun picture(uri: Uri) =
+        runCatching { "data:image/jpeg;base64," + Base64.encodeToString(jpeg(act, uri, 1280), Base64.NO_WRAP) }.getOrNull()
+
+    private fun maze(action: String, a: JSONObject): Any? = when (action) {
+        "gallery" -> act.pick(arrayOf("image/*")) { uri -> picture(uri)?.let { act.js("Maze.selfie('$it')") } }
+        "camera" -> act.shoot { uri -> picture(uri)?.let { act.js("Maze.selfie('$it')") } }
+        "shareImage" -> {
+            val file = File(File(act.cacheDir, "share").apply { mkdirs() }, "marjan.jpg")
+            file.writeBytes(Base64.decode(a.getString("data").substringAfter(','), Base64.DEFAULT))
+            val uri = FileProvider.getUriForFile(act, act.packageName + ".files", file)
+            val send = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            act.startActivity(Intent.createChooser(send, "Selfie"))
         }
         else -> null
     }

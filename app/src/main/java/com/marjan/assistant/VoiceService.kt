@@ -621,6 +621,7 @@ object Marjan {
         val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (mode == "wake" && audio.isMusicActive) { setState("idle"); again(4000); return }
 
+        if (mode != "wake") Music.pause()
         val mine = ++token
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(app).also { recognizer = it }
         r.setRecognitionListener(Listener(mine, mode))
@@ -704,6 +705,7 @@ object Marjan {
 
     // ---------- Bolna ----------
     private fun stopSpeaking() {
+        Music.pause()
         job++
         busy = false
         ttsDone = null
@@ -865,6 +867,25 @@ object Marjan {
         options(emptyList())
         if (said != null) chat(who, said)
         speak(reply) { if (session) endSession() }
+    }
+
+    /** jawab de kar gaana shuru: mic band taake gaana na ruke */
+    fun play(said: String?, reply: String, start: () -> Unit) {
+        stopSpeaking()
+        stopListening()
+        pending = null
+        options(emptyList())
+        if (said != null) chat("you", said)
+        speak(reply) {
+            micOn = false
+            if (session) endSession()
+            start()
+        }
+    }
+
+    fun openSong(said: String, name: String) {
+        chat("you", said)
+        youtube(name)
     }
 
     fun handle(text: String) {
