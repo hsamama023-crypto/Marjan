@@ -375,6 +375,8 @@ object Marjan {
     fun init(context: Context) {
         if (::app.isInitialized) return
         app = context.applicationContext
+        Chats.dropSecret(app)
+        history.addAll(Chats.load(app))
         tts = TextToSpeech(app) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("ur", "PK")
@@ -431,6 +433,7 @@ object Marjan {
     // ---------- UI ----------
     private fun chat(who: String, text: String) {
         history.add(who to text)
+        Chats.add(app, who, text)
         while (history.size > 60) history.removeAt(0)
         appUi?.onChat(who, text)
         popupUi?.onChat(who, text)
@@ -446,8 +449,17 @@ object Marjan {
         appUi?.onOptions(list)
     }
 
+    fun reload() {
+        stopSpeaking()
+        history.clear()
+        history.addAll(Chats.load(app))
+        pending = null
+        resume()
+    }
+
     fun clearChat() {
         history.clear()
+        Chats.clear(app)
         pending = null
         options(emptyList())
     }

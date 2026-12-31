@@ -32,6 +32,19 @@ class MainActivity : AppCompatActivity(), Ui {
     private var ready = false
     private var greet = false
 
+    private var picked: ((Uri) -> Unit)? = null
+    private var picking = false
+    private val opener = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        picking = false
+        if (uri != null) picked?.invoke(uri)
+    }
+
+    fun pick(types: Array<String>, then: (Uri) -> Unit) {
+        picked = then
+        picking = true
+        opener.launch(types)
+    }
+
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (!granted(Manifest.permission.RECORD_AUDIO)) toast("Mic ki permission zaroori hai")
         startWakeService()
@@ -52,6 +65,7 @@ class MainActivity : AppCompatActivity(), Ui {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
         }
         web.addJavascriptInterface(Bridge(), "Android")
+        web.addJavascriptInterface(Pro(this), "Pro")
         web.loadUrl("file:///android_asset/index.html")
         setContentView(web)
 
@@ -92,7 +106,16 @@ class MainActivity : AppCompatActivity(), Ui {
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 
-    private fun js(code: String) {
+    override fun onStop() {
+        // secret chat app se nikalte hi mit jati hai
+        if (!picking && !isChangingConfigurations && Chats.dropSecret(this)) {
+            Marjan.reload()
+            js("Chat.reload()")
+        }
+        super.onStop()
+    }
+
+    fun js(code: String) {
         if (ready) web.evaluateJavascript(code, null)
     }
 
@@ -154,7 +177,7 @@ class MainActivity : AppCompatActivity(), Ui {
         @JavascriptInterface
         fun ready() = ui {
             this@MainActivity.ready = true
-            Marjan.history.forEach { onChat(it.first, it.second) }
+            js("Chat.reload()")
             onState(Marjan.state)
             pushLists()
             pushSettings()
