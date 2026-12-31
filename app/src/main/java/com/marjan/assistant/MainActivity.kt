@@ -1,6 +1,8 @@
 package com.marjan.assistant
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -96,7 +98,10 @@ class MainActivity : AppCompatActivity(), Ui {
 
     private fun q(s: String) = JSONObject.quote(s)
 
-    override fun onState(state: String) = js("ui.state(${q(state)})")
+    override fun onState(state: String) {
+        js("ui.state(${q(state)})")
+        if (state == "speaking" && ready) pushLists()
+    }
     override fun onChat(who: String, text: String) = js("ui.chat(${q(who)},${q(text)})")
     override fun onPartial(text: String) = js("ui.partial(${q(text)})")
     override fun onOptions(options: List<String>) = js("ui.options(${JSONArray(options)})")
@@ -106,6 +111,8 @@ class MainActivity : AppCompatActivity(), Ui {
         val o = JSONObject()
             .put("memory", JSONArray(Marjan.items("memory")))
             .put("tasks", JSONArray(Marjan.items("tasks")))
+            .put("orders", JSONArray(Marjan.items("orders")))
+            .put("reminders", Reminders.count(this))
         js("ui.lists($o)")
     }
 
@@ -118,6 +125,8 @@ class MainActivity : AppCompatActivity(), Ui {
             .put("groq", Marjan.groqKey.isNotEmpty())
             .put("elevenon", Marjan.elevenOn)
             .put("wake", Marjan.wakeEnabled)
+            .put("name", Marjan.userName)
+            .put("city", Marjan.city)
             .put("overlay", Settings.canDrawOverlays(this))
             .put("autosend", Marjan.autoSend && Marjan.canAutoSend())
             .put("notes", NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName))
@@ -173,7 +182,7 @@ class MainActivity : AppCompatActivity(), Ui {
 
         @JavascriptInterface
         fun remove(key: String, index: Int) = ui {
-            if (key == "memory" || key == "tasks") Marjan.removeItem(key, index)
+            if (key == "memory" || key == "tasks" || key == "orders") Marjan.removeItem(key, index)
             pushLists()
         }
 
@@ -240,6 +249,32 @@ class MainActivity : AppCompatActivity(), Ui {
             if (on && !need.all { granted(it) }) ask.launch(need)
             if (on && !Marjan.wakeEnabled) toast("Is ke liye \"Marjan\" popup bhi ON rakhein")
             pushSettings()
+        }
+
+        @JavascriptInterface
+        fun ask(label: String, prompt: String) = ui { Marjan.askAI(label, prompt) }
+
+        @JavascriptInterface
+        fun say(text: String) = ui { Marjan.say(text) }
+
+        @JavascriptInterface
+        fun report(extra: String) = ui { Marjan.report(extra) }
+
+        @JavascriptInterface
+        fun addOrder(text: String) = ui { Marjan.addOrder(text); pushLists() }
+
+        @JavascriptInterface
+        fun saveProfile(name: String, city: String) = ui {
+            if (name.isNotBlank()) Marjan.userName = name.trim()
+            if (city.isNotBlank()) Marjan.city = city.trim()
+            pushSettings()
+            toast("Save ho gaya")
+        }
+
+        @JavascriptInterface
+        fun copy(text: String) = ui {
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Marjan", text))
+            toast("Copy ho gaya")
         }
 
         @JavascriptInterface

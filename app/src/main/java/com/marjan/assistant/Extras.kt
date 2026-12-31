@@ -48,6 +48,8 @@ object Reminders {
         schedule(c, o)
     }
 
+    fun count(c: Context) = load(c).size
+
     fun done(c: Context, id: Int) = save(c, load(c).filter { it.getInt("id") != id })
 
     /** phone restart ke baad alarms dobara lagata hai */

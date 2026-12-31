@@ -231,6 +231,10 @@ object Parser {
             if (n !in listOf("karo", "کرو", "lagao", "لگاؤ")) return Cmd("call", n)
         }
 
+        Regex("^(?:order|آرڈر) (?:likh do|likho|likh lo|add karo|لکھ دو|لکھو|لکھ لو)(?: (?:ke|ki|کہ))? (.+)$").find(t)?.let {
+            return Cmd("order", text = it.groupValues[1])
+        }
+        if (has(t, "mere order", "mere orders", "aaj ke order", "order dikhao", "میرے آرڈر", "آج کے آرڈر", "آرڈر دکھاؤ")) return Cmd("showOrders")
         if (has(t, "kya yaad", "کیا یاد", "yaad dilao", "یاد دلاؤ", "yaad karao", "یاد کراؤ", "memory dikhao", "میموری دکھاؤ")) return Cmd("showMemory")
         if (has(t, "mere kaam", "میرے کام", "aaj ke kaam", "آج کے کام", "kaam dikhao", "کام دکھاؤ", "kaam batao", "کام بتاؤ")) return Cmd("showTasks")
 
@@ -710,12 +714,51 @@ object Marjan {
         return true
     }
 
+    var userName: String
+        get() = prefs().getString("name", "Samama") ?: "Samama"
+        set(v) { prefs().edit().putString("name", v).apply() }
+    var city: String
+        get() = prefs().getString("city", "Lahore") ?: "Lahore"
+        set(v) { prefs().edit().putString("city", v).apply() }
+
+    /** Welcome, phir mic khud on taake baat cheet shuru ho */
     fun greet() {
+        var text = "اسلام علیکم $userName! خوش آمدید۔ میں مرجان ہوں۔"
         val old = items("memory").filterNot { it.endsWith("(${today()})") }
         if (old.isNotEmpty() && prefs().getString("reminded", "") != today()) {
             prefs().edit().putString("reminded", today()).apply()
-            speak("اسلام علیکم۔ آپ کو یاد دلا دوں: " + old.takeLast(3).joinToString("، "))
-        } else if (!playRaw("salam", "")) speak("اسلام علیکم")
+            text += " آپ کو یاد دلا دوں: " + old.takeLast(3).joinToString("، ") + "۔"
+        }
+        speak("$text آج آپ کیسے ہیں؟") {
+            if (appVisible) { micOn = true; silences = 0 }
+        }
+    }
+
+    fun report(extra: String) {
+        stopSpeaking()
+        stopListening()
+        val tasks = items("tasks")
+        val date = SimpleDateFormat("d MMMM", Locale("ur")).format(Date())
+        speak("$userName، آج $date ہے۔ $extra آپ کے ${tasks.size} کام، ${Reminders.count(app)} یاد دہانیاں اور ${items("orders").size} آرڈر لکھے ہوئے ہیں۔" +
+            if (tasks.isEmpty()) "" else " آخری کام: ${tasks.last()}")
+    }
+
+    fun say(text: String) = speak(text)
+
+    fun addOrder(text: String) {
+        stopSpeaking()
+        stopListening()
+        remember("orders", text)
+    }
+
+    /** Caption, script, tarjuma: seedha AI se, jawab sirf likha hua */
+    fun askAI(label: String, prompt: String) {
+        stopSpeaking()
+        stopListening()
+        micOn = false
+        pending = null
+        chat("you", label)
+        gemini(prompt, quiet = true)
     }
 
     // ---------- Kaam ----------
@@ -757,6 +800,8 @@ object Marjan {
             "msg" -> message(Pending("name", "msg", c.name, c.text, c.channel))
             "youtube" -> youtube(c.text)
             "memory" -> remember("memory", c.text)
+            "order" -> remember("orders", c.text)
+            "showOrders" -> readOut("orders", "آپ کے آرڈر", "ابھی کوئی آرڈر نہیں لکھا۔")
             "task" -> if (c.text.isEmpty()) ask(Pending("query", "task"), "کون سا کام لکھوں؟") else remember("tasks", c.text)
             "showMemory" -> readOut("memory", "یہ باتیں یاد ہیں", "ابھی کچھ یاد کرنے کو نہیں کہا۔")
             "showTasks" -> readOut("tasks", "آپ کے کام", "ابھی کوئی کام نہیں لکھا۔")
@@ -795,7 +840,7 @@ object Marjan {
                 pending = null
                 when (p.action) {
                     "youtube" -> youtube(Parser.clean(text))
-                    "alarm" -> alarm(Parser.clean(text))
+                    "alarm" -> alarm(Parser.clean(text).let { if (it.matches(Regex("[0-9]{1,2}(:[0-9]{2})?"))) "$it baje" else it })
                     "timer" -> timer(Parser.clean(text))
                     "home" -> { saveHomeText(text.trim()); maps("ghar") }
                     else -> remember("tasks", text)
@@ -1104,7 +1149,8 @@ object Marjan {
 
     private fun remember(key: String, text: String) {
         saveItems(key, items(key) + "$text (${today()})")
-        done(if (key == "tasks") "کام لکھ دیا۔ ہو گیا" else "یاد رکھ لیا۔ ہو گیا")
+        done(when (key) { "tasks" -> "کام لکھ دیا۔ ہو گیا"; "orders" -> "آرڈر لکھ دیا۔ ہو گیا"; else -> "یاد رکھ لیا۔ ہو گیا" })
+        appUi?.onState(state)
     }
 
     private fun readOut(key: String, title: String, empty: String) {
@@ -1129,7 +1175,7 @@ object Marjan {
         return true
     }
 
-    private fun gemini(text: String) {
+    private fun gemini(text: String, quiet: Boolean = false) {
         if (!online()) { speak("Net nahi hai, phir try karo"); return }
         val key = geminiKey
         val backup = groqKey
@@ -1138,7 +1184,7 @@ object Marjan {
         val id = ++job
         setState("thinking")
         val past = history.dropLast(1).filter { it.first != "note" }.takeLast(8)
-        val notes = "Memory: ${items("memory").takeLast(30)}\nTasks: ${items("tasks").takeLast(30)}\nAaj: ${Date()}"
+        val notes = "User ka naam: $userName. Shehar: $city.\nOrders: ${items("orders").takeLast(30)}\nMemory: ${items("memory").takeLast(30)}\nTasks: ${items("tasks").takeLast(30)}\nAaj: ${Date()}"
         net.execute {
             val result = runCatching { Cloud.think(key, backup, past, notes, text) }
             main.post {
@@ -1146,6 +1192,12 @@ object Marjan {
                 busy = false
                 val o = result.getOrNull()
                 if (o == null) { speak(result.exceptionOrNull()?.message ?: "Net nahi hai, phir try karo"); return@post }
+                if (quiet) {
+                    chat("marjan", o.optString("reply").ifEmpty { o.optString("message").ifEmpty { "جواب نہیں ملا، دوبارہ کوشش کریں" } })
+                    setState("idle")
+                    resume()
+                    return@post
+                }
                 val name = o.optString("name")
                 val msg = o.optString("message")
                 when (o.optString("action")) {
@@ -1196,17 +1248,18 @@ object Cloud {
     fun think(gemini: String, groq: String, past: List<Pair<String, String>>, notes: String, text: String): JSONObject {
         val live = Regex("mausam|weather|news|khabar|score|موسم|خبر|سکور|قیمت|ریٹ").containsMatchIn(text.lowercase())
         val system = "Tum Marjan ho, ek narm aur madadgar larki assistant. User Pakistan me hai aur Urdu bolta hai. " +
-            "Jawab hamesha Urdu script me, chhota (2-4 jumle), bina markdown aur emoji. Shayari ya kahani maangi jaye to thori lambi ho sakti hai. " +
+            "Aam baat cheet me jawab Urdu script me, chhota (2-4 jumle), bina markdown aur emoji. Shayari, kahani, caption ya script maangi jaye to poori likho aur jo zuban maangi jaye wo use karo. " +
+            "Dost ki tarah baat karo, user ka haal poochho, aur baat aage barhane ko kabhi kabhi chhota sa sawal karo. " +
             "Agar user khud ko nuqsan pohanchane ki baat kare to narmi se kisi apne aur madadgar se abhi baat karne ko kaho.\n$notes\n" +
             if (live) "Taza maloomat search karke batao. Search na ho sake to saaf kaho ke taza maloomat nahi hai. Shehar maloom na ho to poochho."
             else "Sirf JSON do: {\"action\":\"reply|call|sms|whatsapp|message|youtube|memory|task\",\"name\":\"contact ka naam English harfon me\",\"message\":\"\",\"query\":\"\",\"reply\":\"\"}. " +
                 "Phone ka kaam ho to action chuno, warna action=reply aur jawab reply me."
 
-        // tarteeb: Gemini 2.5 Flash-Lite, phir Groq, aur aakhir me naya Gemini
+        // tarteeb: Gemini 3.5 Flash-Lite, phir Groq, aur aakhir me 2.5 Flash-Lite
         val tries = mutableListOf<() -> String?>()
-        if (gemini.isNotEmpty()) tries.add { askGemini("gemini-2.5-flash-lite", gemini, system, past, text, live) }
-        if (groq.isNotEmpty()) tries.add { askGroq(groq, system, past, text, live) }
         if (gemini.isNotEmpty()) tries.add { askGemini("gemini-3.5-flash-lite", gemini, system, past, text, live) }
+        if (groq.isNotEmpty()) tries.add { askGroq(groq, system, past, text, live) }
+        if (gemini.isNotEmpty()) tries.add { askGemini("gemini-2.5-flash-lite", gemini, system, past, text, live) }
 
         var offline = false
         for (attempt in tries) {
