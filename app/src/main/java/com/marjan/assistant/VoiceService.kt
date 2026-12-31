@@ -1159,7 +1159,7 @@ object Marjan {
 // ===================== GEMINI AUR ELEVENLABS =====================
 
 object Cloud {
-    private val geminiModels = listOf("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest")
+    private val geminiModels = listOf("gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash")
     private val voiceModels = listOf("eleven_v4_turbo", "eleven_v3")
 
     private class Http(val code: Int, val body: ByteArray)
@@ -1214,7 +1214,7 @@ object Cloud {
             }
             last = r.code
             if (r.code != 200) {
-                if (r.code == 401 || r.code == 403) break
+                if (r.code == 401) break
                 continue
             }
             val parts = JSONObject(String(r.body)).optJSONArray("candidates")?.optJSONObject(0)
