@@ -1,5 +1,6 @@
 /* Maze: playlist, shopping, mehndi, dulhan, kapre, selfie, room, dance, gana, birthday */
 (()=>{
+document.head.insertAdjacentHTML('beforeend','<style>.bmdance{animation:avdance .8s ease-in-out infinite alternate}</style>');
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 
 function playlist(){const d=P('music.list')||{songs:[],playing:''};
@@ -38,10 +39,10 @@ function clothes(){const l=AV.get(),row=(key,label,colors)=>'<small>'+label+'</s
 function selfieStart(){X.sheet('Saath selfie','<button class="wide" id="cam">📷 Camera</button><button class="wide" id="gal">🖼️ Gallery</button><small>Tasveer phone par hi judti hai, AI ko nahi jati.</small>',{'#cam':()=>P('maze.camera'),'#gal':()=>P('maze.gallery')})}
 function selfie(data){const photo=new Image(),marjan=new Image();let n=0;
   const draw=()=>{if(++n<2)return;const c=document.createElement('canvas');c.width=photo.width;c.height=photo.height;const g=c.getContext('2d');g.drawImage(photo,0,0);
-    const h=c.height*.6,w=h*2/3;g.drawImage(marjan,c.width-w,c.height-h,w,h);const out=c.toDataURL('image/jpeg',.9);
+    const w=Math.min(c.width*.6,c.height*.55*marjan.width/marjan.height),h=w*marjan.height/marjan.width;g.drawImage(marjan,c.width-w,c.height-h,w,h);const out=c.toDataURL('image/jpeg',.9);
     X.sheet('Saath selfie','<img src="'+out+'" style="width:100%;border-radius:16px;margin-top:8px" alt="selfie"><button class="wide" id="sh">Share / Save</button>',{'#sh':()=>P('maze.shareImage',{data:out})})};
   photo.onload=marjan.onload=draw;photo.src=data;
-  marjan.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(AV.svg(400).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" height="600" ').replace(/<ellipse class="open"[^>]*\/>/,''))}
+  marjan.src=P('maze.marjan')}
 
 const decor={lights:['Fairy lights','<path d="M0 8q50 26 100 0t100 0t100 0t100 0" stroke="#444" fill="none"/>'+[25,75,125,175,225,275,325,375].map((x,i)=>'<circle cx="'+x+'" cy="'+(19)+'" r="5" fill="'+['#ffd166','#ff5d9e','#35d6ff','#7be495'][i%4]+'"/>').join('')],
   plant:['Pauda','<path d="M244 220h30l-5 34h-20z" fill="#b5651d"/><path d="M259 222q-34-14-22-44q22 10 22 44q0-46 22-50q10 30-22 50z" fill="#3fae5a"/>'],
@@ -53,7 +54,7 @@ function room(){const on=get('room',[]);
   '[data-k]':n=>{const k=n.dataset.k;put('room',on.includes(k)?on.filter(x=>x!==k):[...on,k]);room()},'#see':()=>Home.show()})}
 
 function dance(){const hasSong=(P('music.list')?.songs||[]).findIndex(s=>s.uri);
-  X.sheet('Dance','<div style="text-align:center;padding:20px 0">'+AV.svg(190).replace('class="av"','class="av dance"')+'</div>'+(hasSong>=0?'<button class="wide" id="m">🎵 Gaane ke saath</button><button class="wide" id="s">Gaana band</button>':'<small>Playlist me gaana dalein to saath bajega.</small>'),{'#m':()=>P('music.play',{i:hasSong}),'#s':()=>P('music.stop')})}
+  X.sheet('Dance','<div style="text-align:center;padding:20px 0">'+BM.img(220,'bmdance')+'</div>'+(hasSong>=0?'<button class="wide" id="m">🎵 Gaane ke saath</button><button class="wide" id="s">Gaana band</button>':'<small>Playlist me gaana dalein to saath bajega.</small>'),{'#m':()=>P('music.play',{i:hasSong}),'#s':()=>P('music.stop')})}
 
 function song(){X.sheet('Gana','<button class="wide" id="own">🎵 Apne gaane (playlist)</button><input id="q" placeholder="YouTube par kaunsa gaana?"><button class="wide" id="yt">YouTube par dhoondo</button><small>Marjan khud gaana nahi gaati, aur app me muft gaane shamil nahi (copyright).</small>',{'#own':playlist,'#yt':()=>{const v=X.val('#q');if(v)X.send('youtube par '+v+' chalao')}})}
 

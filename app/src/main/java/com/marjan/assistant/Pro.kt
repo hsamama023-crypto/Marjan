@@ -169,6 +169,7 @@ class Pro(private val act: MainActivity) {
     private fun maze(action: String, a: JSONObject): Any? = when (action) {
         "gallery" -> act.pick(arrayOf("image/*")) { uri -> picture(uri)?.let { act.js("Maze.selfie('$it')") } }
         "camera" -> act.shoot { uri -> picture(uri)?.let { act.js("Maze.selfie('$it')") } }
+        "marjan" -> "data:image/webp;base64," + Base64.encodeToString(act.assets.open("bitmoji/mj.webp").use { it.readBytes() }, Base64.NO_WRAP)
         "shareImage" -> {
             val file = File(File(act.cacheDir, "share").apply { mkdirs() }, "marjan.jpg")
             file.writeBytes(Base64.decode(a.getString("data").substringAfter(','), Base64.DEFAULT))
