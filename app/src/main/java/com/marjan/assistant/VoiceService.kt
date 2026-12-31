@@ -366,6 +366,12 @@ object Marjan {
     var elevenKey: String
         get() = prefs().getString("eleven", "") ?: ""
         set(v) { prefs().edit().putString("eleven", v).remove("voice").apply(); voiceWarned = false }
+    var groqKey: String
+        get() = prefs().getString("groq", "") ?: ""
+        set(v) { prefs().edit().putString("groq", v).apply() }
+    var elevenOn: Boolean
+        get() = prefs().getBoolean("elevenon", true)
+        set(v) { prefs().edit().putBoolean("elevenon", v).apply(); voiceWarned = false }
     var autoSend: Boolean
         get() = prefs().getBoolean("autosend", false)
         set(v) { prefs().edit().putBoolean("autosend", v).apply() }
@@ -644,7 +650,7 @@ object Marjan {
         val id = job
         chat(who, text)
         val key = elevenKey
-        if (key.isEmpty() || !online()) { phoneVoice(id, text, then); return }
+        if (!elevenOn || key.isEmpty() || !online()) { phoneVoice(id, text, then); return }
         setState("thinking")
         net.execute {
             val result = runCatching { Cloud.voice(app.cacheDir, prefs(), key, text) }
@@ -1126,14 +1132,15 @@ object Marjan {
     private fun gemini(text: String) {
         if (!online()) { speak("Net nahi hai, phir try karo"); return }
         val key = geminiKey
-        if (key.isEmpty()) { done("Settings میں Gemini key ڈالیں"); return }
+        val backup = groqKey
+        if (key.isEmpty() && backup.isEmpty()) { done("Settings میں Gemini یا Groq key ڈالیں"); return }
         busy = true
         val id = ++job
         setState("thinking")
         val past = history.dropLast(1).filter { it.first != "note" }.takeLast(8)
         val notes = "Memory: ${items("memory").takeLast(30)}\nTasks: ${items("tasks").takeLast(30)}\nAaj: ${Date()}"
         net.execute {
-            val result = runCatching { Cloud.think(key, past, notes, text) }
+            val result = runCatching { Cloud.think(key, backup, past, notes, text) }
             main.post {
                 if (id != job) return@post
                 busy = false
@@ -1159,7 +1166,6 @@ object Marjan {
 // ===================== GEMINI AUR ELEVENLABS =====================
 
 object Cloud {
-    private val geminiModels = listOf("gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash")
     private val voiceModels = listOf("eleven_v4_turbo", "eleven_v3")
 
     private class Http(val code: Int, val body: ByteArray)
@@ -1187,14 +1193,33 @@ object Cloud {
     private fun content(role: String, text: String) =
         JSONObject().put("role", role).put("parts", JSONArray().put(JSONObject().put("text", text)))
 
-    fun think(key: String, past: List<Pair<String, String>>, notes: String, text: String): JSONObject {
+    fun think(gemini: String, groq: String, past: List<Pair<String, String>>, notes: String, text: String): JSONObject {
         val live = Regex("mausam|weather|news|khabar|score|موسم|خبر|سکور|قیمت|ریٹ").containsMatchIn(text.lowercase())
         val system = "Tum Marjan ho, ek narm aur madadgar larki assistant. User Pakistan me hai aur Urdu bolta hai. " +
             "Jawab hamesha Urdu script me, chhota (2-4 jumle), bina markdown aur emoji. Shayari ya kahani maangi jaye to thori lambi ho sakti hai. " +
             "Agar user khud ko nuqsan pohanchane ki baat kare to narmi se kisi apne aur madadgar se abhi baat karne ko kaho.\n$notes\n" +
-            if (live) "Taza maloomat search karke batao. Shehar maloom na ho to poochho."
+            if (live) "Taza maloomat search karke batao. Search na ho sake to saaf kaho ke taza maloomat nahi hai. Shehar maloom na ho to poochho."
             else "Sirf JSON do: {\"action\":\"reply|call|sms|whatsapp|message|youtube|memory|task\",\"name\":\"contact ka naam English harfon me\",\"message\":\"\",\"query\":\"\",\"reply\":\"\"}. " +
                 "Phone ka kaam ho to action chuno, warna action=reply aur jawab reply me."
+
+        // tarteeb: Gemini 2.5 Flash-Lite, phir Groq, aur aakhir me naya Gemini
+        val tries = mutableListOf<() -> String?>()
+        if (gemini.isNotEmpty()) tries.add { askGemini("gemini-2.5-flash-lite", gemini, system, past, text, live) }
+        if (groq.isNotEmpty()) tries.add { askGroq(groq, system, past, text, live) }
+        if (gemini.isNotEmpty()) tries.add { askGemini("gemini-3.5-flash-lite", gemini, system, past, text, live) }
+
+        var offline = false
+        for (attempt in tries) {
+            val answer = try { attempt() } catch (_: java.io.IOException) { offline = true; null } catch (_: Exception) { null }
+            if (answer.isNullOrBlank()) continue
+            if (live) return JSONObject().put("action", "reply").put("reply", answer)
+            return runCatching { JSONObject(answer.substring(answer.indexOf('{'), answer.lastIndexOf('}') + 1)) }
+                .getOrElse { JSONObject().put("action", "reply").put("reply", answer) }
+        }
+        throw Exception(if (offline) "Net nahi hai, phir try karo" else "Abhi jawab nahi mil saka. Settings me keys check karein ya thori der baad poochhein.")
+    }
+
+    private fun askGemini(model: String, key: String, system: String, past: List<Pair<String, String>>, text: String, live: Boolean): String? {
         val contents = JSONArray()
         past.forEach { contents.put(content(if (it.first == "you") "user" else "model", it.second)) }
         contents.put(content("user", text))
@@ -1203,34 +1228,33 @@ object Cloud {
             .put("contents", contents)
         if (live) body.put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
         else body.put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+        val r = request("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+            "x-goog-api-key", key, body.toString())
+        if (r.code != 200) return null
+        val parts = JSONObject(String(r.body)).optJSONArray("candidates")?.optJSONObject(0)
+            ?.optJSONObject("content")?.optJSONArray("parts") ?: return null
+        val out = StringBuilder()
+        for (i in 0 until parts.length()) out.append(parts.getJSONObject(i).optString("text"))
+        return out.toString().trim()
+    }
 
-        var last = 0
-        for (model in geminiModels) {
-            val r = try {
-                request("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
-                    "x-goog-api-key", key, body.toString())
-            } catch (_: Exception) {
-                throw Exception("Net nahi hai, phir try karo")
-            }
-            last = r.code
-            if (r.code != 200) {
-                if (r.code == 401) break
-                continue
-            }
-            val parts = JSONObject(String(r.body)).optJSONArray("candidates")?.optJSONObject(0)
-                ?.optJSONObject("content")?.optJSONArray("parts")
-            val out = StringBuilder()
-            if (parts != null) for (i in 0 until parts.length()) out.append(parts.getJSONObject(i).optString("text"))
-            val answer = out.toString().trim()
-            if (live) return JSONObject().put("action", "reply").put("reply", answer)
-            return runCatching { JSONObject(answer.substring(answer.indexOf('{'), answer.lastIndexOf('}') + 1)) }
-                .getOrElse { JSONObject().put("action", "reply").put("reply", answer) }
+    private fun askGroq(key: String, system: String, past: List<Pair<String, String>>, text: String, live: Boolean): String? {
+        val messages = JSONArray().put(JSONObject().put("role", "system").put("content", system))
+        past.forEach {
+            messages.put(JSONObject().put("role", if (it.first == "you") "user" else "assistant").put("content", it.second))
         }
-        throw Exception(when (last) {
-            400, 401, 403 -> "Gemini key check karein (error $last)"
-            429 -> "Gemini ki limit khatam hai, thori der baad try karein"
-            else -> "Gemini se jawab nahi aaya (error $last)"
-        })
+        messages.put(JSONObject().put("role", "user").put("content", text))
+        val body = JSONObject().put("model", "openai/gpt-oss-120b").put("messages", messages)
+        fun send() = request("https://api.groq.com/openai/v1/chat/completions", "Authorization", "Bearer $key", body.toString())
+        var r: Http
+        if (live) {
+            body.put("tools", JSONArray().put(JSONObject().put("type", "browser_search")))
+            r = send()
+            if (r.code != 200) { body.remove("tools"); r = send() }
+        } else r = send()
+        if (r.code != 200) return null
+        return JSONObject(String(r.body)).optJSONArray("choices")?.optJSONObject(0)
+            ?.optJSONObject("message")?.optString("content")?.trim()
     }
 
     private fun pickVoice(prefs: android.content.SharedPreferences, key: String): String {

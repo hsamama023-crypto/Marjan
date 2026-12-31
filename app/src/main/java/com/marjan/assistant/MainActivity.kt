@@ -115,6 +115,8 @@ class MainActivity : AppCompatActivity(), Ui {
         val o = JSONObject()
             .put("gemini", Marjan.geminiKey.isNotEmpty())
             .put("eleven", Marjan.elevenKey.isNotEmpty())
+            .put("groq", Marjan.groqKey.isNotEmpty())
+            .put("elevenon", Marjan.elevenOn)
             .put("wake", Marjan.wakeEnabled)
             .put("overlay", Settings.canDrawOverlays(this))
             .put("autosend", Marjan.autoSend && Marjan.canAutoSend())
@@ -176,10 +178,11 @@ class MainActivity : AppCompatActivity(), Ui {
         }
 
         @JavascriptInterface
-        fun saveKeys(gemini: String, eleven: String) = ui {
+        fun saveKeys(gemini: String, eleven: String, groq: String) = ui {
             // khali box purani key ko nahi mitata
             if (gemini.isNotBlank()) Marjan.geminiKey = gemini.trim()
             if (eleven.isNotBlank()) Marjan.elevenKey = eleven.trim()
+            if (groq.isNotBlank()) Marjan.groqKey = groq.trim()
             pushSettings()
             toast("Keys save ho gayin")
         }
@@ -188,6 +191,7 @@ class MainActivity : AppCompatActivity(), Ui {
         fun clearKeys() = ui {
             Marjan.geminiKey = ""
             Marjan.elevenKey = ""
+            Marjan.groqKey = ""
             pushSettings()
         }
 
@@ -212,6 +216,9 @@ class MainActivity : AppCompatActivity(), Ui {
             try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
             catch (_: Exception) { openSettingsPage(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
         }
+
+        @JavascriptInterface
+        fun setEleven(on: Boolean) = ui { Marjan.elevenOn = on; pushSettings() }
 
         @JavascriptInterface
         fun setAutoSend(on: Boolean) = ui {

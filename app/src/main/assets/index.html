@@ -115,6 +115,7 @@ section{animation:up .7s both .9s,edge 5s ease-in-out infinite 2s!important}
 #chips button::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,#ffffff33 50%,transparent 65%);translate:-120% 0;animation:shine 4s infinite}
 @keyframes shine{40%,100%{translate:120% 0}}
 #chips button:nth-child(2)::after{animation-delay:.3s}#chips button:nth-child(3)::after{animation-delay:.6s}#chips button:nth-child(4)::after{animation-delay:.9s}#chips button:nth-child(5)::after{animation-delay:1.2s}
+#eleven{display:block;margin:0 auto 12px;font-size:.72rem}
 #panel{position:fixed;inset:0;z-index:8;overflow:auto;padding:18px;background:rgba(1,6,13,.96);animation:slide .35s both!important}
 #panel[hidden]{display:none}
 #panel label{display:block;margin-top:14px;color:var(--gold);letter-spacing:.12em}
@@ -147,6 +148,7 @@ section{animation:up .7s both .9s,edge 5s ease-in-out infinite 2s!important}
 <p id="status" aria-live="polite">Bolo, me sun rahi hun...</p>
 <button id="talk" aria-label="Bolein"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></button>
 <div id="chips"></div>
+<button id="eleven">ElevenLabs awaaz: ON</button>
 <nav>
   <button data-v="chat">Chat</button>
   <button data-v="tasks">Kaam</button>
@@ -157,6 +159,7 @@ section{animation:up .7s both .9s,edge 5s ease-in-out infinite 2s!important}
   <h2>Settings</h2>
   <label for="gk">Gemini API Key <small id="gs"></small></label><input id="gk" type="password" autocomplete="off">
   <label for="ek">ElevenLabs API Key <small id="es"></small></label><input id="ek" type="password" autocomplete="off">
+  <label for="qk">Groq API Key (backup) <small id="qs"></small></label><input id="qk" type="password" autocomplete="off">
   <button id="save">Keys save karein</button>
   <button id="clearkeys">Keys mitayein</button>
   <button id="test">Awaaz test karein</button>
@@ -175,7 +178,7 @@ section{animation:up .7s both .9s,edge 5s ease-in-out infinite 2s!important}
 <script>
 const $=id=>document.getElementById(id);
 const app=window.Android;
-let chat=[],lists={memory:[],tasks:[]},view='chat',mode='idle',wake=false,auto=false,names=false;
+let chat=[],lists={memory:[],tasks:[]},view='chat',mode='idle',wake=false,auto=false,names=false,voice=true;
 const titles={chat:'Chat',memory:'Memory',tasks:'Kaam'};
 const texts={idle:'Bolo, me sun rahi hun...',listening:'Sun rahi hun...',speaking:'Bol rahi hun...',thinking:'Soch rahi hun...'};
 function row(who,t){return Object.assign(document.createElement('p'),{className:who,textContent:t})}
@@ -192,7 +195,8 @@ const ui={
   partial(t){$('partial').textContent=t},
   options(o){$('options').replaceChildren(...o.map((t,i)=>Object.assign(document.createElement('button'),{textContent:t,onclick:()=>app&&app.send(/^\d\./.test(t)?String(i+1):t)})))},
   lists(o){lists=o;if(view!=='chat')render()},
-  settings(o){wake=o.wake;$('gs').textContent=o.gemini?'✓ save hai':'';$('es').textContent=o.eleven?'✓ save hai':'';
+  settings(o){wake=o.wake;$('gs').textContent=o.gemini?'✓ save hai':'';$('es').textContent=o.eleven?'✓ save hai':'';$('qs').textContent=o.groq?'✓ save hai':'';
+    voice=o.elevenon;$('eleven').textContent='ElevenLabs awaaz: '+(voice?'ON':'OFF');
     $('wake').textContent=wake?'ON (band karne ke liye dabayein)':'OFF (chalane ke liye dabayein)';
     $('overlay').textContent=o.overlay?'Popup ijazat ✓':'Popup ki ijazat dein';
     auto=o.autosend;names=o.callnames;$('autosend').textContent='WhatsApp khud send: '+(auto?'ON':'OFF');$('callnames').textContent='Call par naam: '+(names?'ON':'OFF');$('notes').textContent=o.notes?'Messages sunane ki ijazat ✓':'Messages sunane ki ijazat dein';
@@ -204,12 +208,13 @@ function ripple(el){const r=el.getBoundingClientRect(),d=document.createElement(
 $('talk').onclick=()=>{ripple($('talk'));navigator.vibrate&&navigator.vibrate(30);app&&app.mic()};
 $('gear').onclick=()=>$('panel').hidden=false;
 $('close').onclick=()=>$('panel').hidden=true;
-$('save').onclick=()=>{app&&app.saveKeys($('gk').value,$('ek').value);$('gk').value=$('ek').value=''};
-$('clearkeys').onclick=()=>{if(confirm('Dono keys mitayein?'))app&&app.clearKeys()};
+$('save').onclick=()=>{app&&app.saveKeys($('gk').value,$('ek').value,$('qk').value);$('gk').value=$('ek').value=$('qk').value=''};
+$('clearkeys').onclick=()=>{if(confirm('Sab keys mitayein?'))app&&app.clearKeys()};
 $('test').onclick=()=>app&&app.testVoice();
 $('wake').onclick=()=>app&&app.setWake(!wake);
 $('overlay').onclick=()=>app&&app.overlayPermission();
 $('battery').onclick=()=>app&&app.batteryPermission();
+$('eleven').onclick=()=>{ripple($('eleven'));app&&app.setEleven(!voice)};
 $('autosend').onclick=()=>app&&app.setAutoSend(!auto);
 $('notes').onclick=()=>app&&app.notesPermission();
 $('callnames').onclick=()=>app&&app.setCallNames(!names);
