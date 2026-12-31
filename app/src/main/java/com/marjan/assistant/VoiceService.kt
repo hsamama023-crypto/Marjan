@@ -89,6 +89,31 @@ object Parser {
         "stop", "bas", "bus", "band karo", "band kro", "chup", "khamosh", "cancel", "rehne do",
         "بس", "بند کرو", "چپ", "خاموش", "کینسل", "رہنے دو", "رک جاؤ", "ruk jao")
 
+    /** bola ya likha hua phone number: "+92 300 1234567" */
+    fun number(s: String): String? {
+        val t = s.map { c -> if (c in '۰'..'۹') '0' + (c - '۰') else if (c in '٠'..'٩') '0' + (c - '٠') else c }.joinToString("")
+        for (m in Regex("\\+?[0-9][0-9 ()-]{8,}[0-9]").findAll(t)) {
+            val n = m.value.filter { it.isDigit() || it == '+' }
+            if (n.count { it.isDigit() } in 10..15) return n
+        }
+        return null
+    }
+
+    /** "ye Ali ka number hai ..." se naam */
+    fun numberName(s: String): String = Regex("(?:^| )(?:(?:ye|yeh|یہ) )?(.+?) (?:ka|کا) (?:number|nambar|نمبر)(?= |$)")
+        .find(clean(s))?.groupValues?.get(1)?.replace(Regex("^(?:ye|yeh|یہ) "), "")?.trim().orEmpty()
+
+    fun isPronoun(name: String) = name.split(" ").last() in listOf("is", "iss", "us", "uss", "isko", "usko", "isay", "usay", "ise", "use",
+        "اس", "اسے", "انہیں", "ان", "unko", "inko")
+
+    /** naam ka koi ek hissa bhi milta ho */
+    fun partialMatch(query: String, name: String): Boolean {
+        val q = clean(query).split(" ").filter { it.length > 1 }
+        val words = clean(name).split(" ")
+        val keys = words.map { skeleton(it) }
+        return q.any { w -> words.any { it.startsWith(w) } || skeleton(w).let { k -> k.length > 1 && k in keys } }
+    }
+
     fun channelOf(s: String): String {
         val t = clean(s)
         return when {
@@ -336,6 +361,7 @@ object Marjan {
     private var tts: TextToSpeech? = null
     private var ttsDone: (() -> Unit)? = null
     private var voiceWarned = false
+    private var lastPerson: Person? = null
     private var inCall = false
     private var torchCamera: String? = null
     var state = "idle"
@@ -793,6 +819,8 @@ object Marjan {
             done("ٹھیک ہے")
             return
         }
+        val number = Parser.number(text)
+        if (number != null) { useNumber(number, text); return }
         pending?.let { if (reply(it, text)) return }
         val c = Parser.parse(text)
         when (c.type) {
@@ -820,11 +848,49 @@ object Marjan {
         }
     }
 
+    private fun useNumber(number: String, text: String) {
+        val waiting = pending
+        pending = null
+        options(emptyList())
+        val name = Parser.numberName(text).takeUnless { Parser.isPronoun(it) }.orEmpty()
+        if (name.isNotEmpty()) saveNumber(name, number)
+        val who = Person(name.ifEmpty { number }, number)
+        lastPerson = who
+        val t = " ${Parser.clean(text)} "
+        val channel = Parser.channelOf(text)
+        val wantsCall = listOf(" call ", " کال ", " phone ", " فون ").any { it in t }
+        val wantsMessage = channel.isNotEmpty() || listOf(" msg ", " message ", " میسج ", " مسیج ", " میسیج ", " پیغام ").any { it in t }
+        when {
+            wantsMessage -> message(Pending("", "msg", who.name, waiting?.body.orEmpty(), channel.ifEmpty { waiting?.channel.orEmpty() }, who))
+            wantsCall -> proceed(Pending("", "call", who.name, person = who))
+            waiting != null && waiting.step == "name" -> proceed(Pending("", waiting.action, who.name, waiting.body, waiting.channel, who))
+            else -> ask(Pending("numaction", "msg", who.name, person = who),
+                (if (name.isEmpty()) "" else "$name کا نمبر یاد رکھ لیا۔ ") + "اس نمبر پر کیا کروں؟", listOf("Call", "WhatsApp", "SMS"))
+        }
+    }
+
+    // naam ke sath bataye gaye numbers, taake agli baar sirf naam kaafi ho
+    private fun savedNumbers() = JSONObject(prefs().getString("numbers", "{}") ?: "{}")
+
+    private fun saveNumber(name: String, number: String) {
+        prefs().edit().putString("numbers", savedNumbers().put(name, number).toString()).apply()
+    }
+
     /** true = jawab pending sawal ka tha */
     private fun reply(p: Pending, text: String): Boolean {
         val fresh = Parser.parse(text).type
         if (fresh == "call" || fresh == "msg") { pending = null; return false }
         when (p.step) {
+            "numaction" -> {
+                val who = p.person ?: return false
+                val channel = Parser.channelOf(text)
+                val t = " ${Parser.clean(text)} "
+                pending = null
+                options(emptyList())
+                if (channel.isNotEmpty()) message(Pending("", "msg", who.name, channel = channel, person = who))
+                else if (" call " in t || " کال " in t) proceed(Pending("", "call", who.name, person = who))
+                else return false
+            }
             "name" -> {
                 p.name = Parser.clean(text).removeSuffix(" کو").removeSuffix(" ko")
                 pending = null
@@ -889,6 +955,8 @@ object Marjan {
 
     private fun contacts(query: String): Pair<List<Person>, Boolean> {
         val all = ArrayList<Person>()
+        val saved = savedNumbers()
+        saved.keys().forEach { all.add(Person(it, saved.getString(it))) }
         app.contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use {
             while (it.moveToNext()) {
                 val name = it.getString(0) ?: continue
@@ -900,24 +968,29 @@ object Marjan {
         fun unique(l: List<Person>) = l.distinctBy { it.number.takeLast(10) }
         val exact = all.filter { " ${Parser.clean(it.name)} ".contains(" $q ") }
         if (exact.isNotEmpty()) return unique(exact) to true
-        // Urdu awaaz se aaya naam English contact se milana (andaza, is liye poochhenge)
-        return unique(all.filter { Parser.skeletonMatch(q, it.name) }) to false
+        // andaze wale milaap par hamesha poochhte hain
+        val close = all.filter { Parser.skeletonMatch(q, it.name) }
+        if (close.isNotEmpty()) return unique(close) to false
+        return unique(all.filter { Parser.partialMatch(q, it.name) }) to false
     }
 
     /** Contact dhoond kar aage barhta hai */
     private fun resolve(p: Pending) {
+        val previous = lastPerson
+        if (Parser.isPronoun(p.name) && previous != null) { p.person = previous; proceed(p); return }
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
             return done("کانٹیکٹس کی اجازت دیں")
         val (found, sure) = contacts(p.name)
         when {
-            found.isEmpty() -> done("${p.name} کانٹیکٹس میں نہیں ملا")
-            found.size == 1 && sure -> { p.person = found[0]; proceed(p) }
+            found.isEmpty() -> ask(Pending("name", p.action, body = p.body, channel = p.channel),
+                "${p.name} نہیں ملا۔ نام دوبارہ بتائیں، یا نمبر لکھ دیں")
+            found.size == 1 && sure -> { p.person = found[0]; lastPerson = found[0]; proceed(p) }
             found.size == 1 -> {
                 p.person = found[0]
                 ask(Pending("confirm", p.action, "", p.body, p.channel, found[0]), "کیا ${found[0].name} ؟", listOf("Haan", "Nahi"))
             }
             else -> {
-                val list = found.take(5)
+                val list = found.take(6)
                 val next = Pending("pick", p.action, p.name, p.body, p.channel, list = list)
                 ask(next, "کون سا والا؟ " + list.mapIndexed { i, x -> "${i + 1}، ${x.name}" }.joinToString("۔ "),
                     list.mapIndexed { n, x -> "${n + 1}. ${x.name} ${x.number}" })
@@ -938,6 +1011,7 @@ object Marjan {
 
     private fun proceed(p: Pending) {
         val who = p.person ?: return
+        lastPerson = who
         if (p.action.startsWith("wa-")) return whatsappCall(who, p.action == "wa-video")
         if (p.action == "call") {
             if (ContextCompat.checkSelfPermission(app, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
@@ -978,6 +1052,7 @@ object Marjan {
     }
 
     private fun whatsappCall(who: Person, video: Boolean) {
+        lastPerson = who
         val mime = "vnd.android.cursor.item/vnd.com.whatsapp.voip." + if (video) "video.call" else "call"
         var id: Long? = null
         app.contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data._ID),
