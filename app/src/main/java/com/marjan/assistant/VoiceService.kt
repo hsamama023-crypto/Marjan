@@ -89,6 +89,31 @@ object Parser {
         "stop", "bas", "bus", "band karo", "band kro", "chup", "khamosh", "cancel", "rehne do",
         "بس", "بند کرو", "چپ", "خاموش", "کینسل", "رہنے دو", "رک جاؤ", "ruk jao")
 
+    /** bola ya likha hua phone number: "+92 300 1234567" */
+    fun number(s: String): String? {
+        val t = s.map { c -> if (c in '۰'..'۹') '0' + (c - '۰') else if (c in '٠'..'٩') '0' + (c - '٠') else c }.joinToString("")
+        for (m in Regex("\\+?[0-9][0-9 ()-]{8,}[0-9]").findAll(t)) {
+            val n = m.value.filter { it.isDigit() || it == '+' }
+            if (n.count { it.isDigit() } in 10..15) return n
+        }
+        return null
+    }
+
+    /** "ye Ali ka number hai ..." se naam */
+    fun numberName(s: String): String = Regex("(?:^| )(?:(?:ye|yeh|یہ) )?(.+?) (?:ka|کا) (?:number|nambar|نمبر)(?= |$)")
+        .find(clean(s))?.groupValues?.get(1)?.replace(Regex("^(?:ye|yeh|یہ) "), "")?.trim().orEmpty()
+
+    fun isPronoun(name: String) = name.split(" ").last() in listOf("is", "iss", "us", "uss", "isko", "usko", "isay", "usay", "ise", "use",
+        "اس", "اسے", "انہیں", "ان", "unko", "inko")
+
+    /** naam ka koi ek hissa bhi milta ho */
+    fun partialMatch(query: String, name: String): Boolean {
+        val q = clean(query).split(" ").filter { it.length > 1 }
+        val words = clean(name).split(" ")
+        val keys = words.map { skeleton(it) }
+        return q.any { w -> words.any { it.startsWith(w) } || skeleton(w).let { k -> k.length > 1 && k in keys } }
+    }
+
     fun channelOf(s: String): String {
         val t = clean(s)
         return when {
@@ -336,7 +361,9 @@ object Marjan {
     private var tts: TextToSpeech? = null
     private var ttsDone: (() -> Unit)? = null
     private var voiceWarned = false
+    private var lastPerson: Person? = null
     private var inCall = false
+    private var callMode = false
     private var torchCamera: String? = null
     var state = "idle"
         private set
@@ -349,6 +376,8 @@ object Marjan {
     fun init(context: Context) {
         if (::app.isInitialized) return
         app = context.applicationContext
+        Chats.dropSecret(app)
+        history.addAll(Chats.load(app))
         tts = TextToSpeech(app) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("ur", "PK")
@@ -405,6 +434,7 @@ object Marjan {
     // ---------- UI ----------
     private fun chat(who: String, text: String) {
         history.add(who to text)
+        Chats.add(app, who, text)
         while (history.size > 60) history.removeAt(0)
         appUi?.onChat(who, text)
         popupUi?.onChat(who, text)
@@ -420,8 +450,17 @@ object Marjan {
         appUi?.onOptions(list)
     }
 
+    fun reload() {
+        stopSpeaking()
+        history.clear()
+        history.addAll(Chats.load(app))
+        pending = null
+        resume()
+    }
+
     fun clearChat() {
         history.clear()
+        Chats.clear(app)
         pending = null
         options(emptyList())
     }
@@ -431,6 +470,14 @@ object Marjan {
         appVisible = visible
         if (!visible) micOn = false
         if (visible && session) endSession()
+        stopListening()
+        resume()
+    }
+
+    fun listen() {
+        stopSpeaking()
+        micOn = true
+        silences = 0
         stopListening()
         resume()
     }
@@ -482,6 +529,40 @@ object Marjan {
     }
 
     fun cancelSession() { stopSpeaking(); endSession() }
+
+    fun call(on: Boolean) {
+        callMode = on
+        stopSpeaking()
+        stopListening()
+        if (on) {
+            micOn = false
+            silences = 0
+            speak("جی $userName، میں سن رہی ہوں") { if (callMode && appVisible) micOn = true }
+        } else {
+            micOn = false
+            resume()
+        }
+    }
+
+    /** lamba AI kaam (tasveer, voice note): soch kar jawab bolti hai */
+    fun external(label: String, fail: String, work: () -> String?) {
+        stopSpeaking()
+        stopListening()
+        micOn = false
+        pending = null
+        chat("you", label)
+        busy = true
+        val id = ++job
+        setState("thinking")
+        net.execute {
+            val answer = runCatching(work).getOrNull()
+            main.post {
+                if (id != job) return@post
+                busy = false
+                speak(answer ?: fail)
+            }
+        }
+    }
 
     // ---------- Aane wali call ----------
     fun callState(ringing: Boolean, active: Boolean, name: String?) {
@@ -548,6 +629,7 @@ object Marjan {
         val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (mode == "wake" && audio.isMusicActive) { setState("idle"); again(4000); return }
 
+        if (mode != "wake") Music.pause()
         val mine = ++token
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(app).also { recognizer = it }
         r.setRecognitionListener(Listener(mine, mode))
@@ -608,7 +690,7 @@ object Marjan {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 silences++
                 if (mode == "session" && silences >= 2) endSession()
-                else if (mode == "chat" && silences >= 5) { micOn = false; resume() }
+                else if (mode == "chat" && silences >= 5 && !callMode) { micOn = false; resume() }
                 else again(if (mode == "wake") 250 else 400)
             }
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> {
@@ -631,6 +713,7 @@ object Marjan {
 
     // ---------- Bolna ----------
     private fun stopSpeaking() {
+        Music.pause()
         job++
         busy = false
         ttsDone = null
@@ -657,7 +740,7 @@ object Marjan {
         if (!elevenOn || key.isEmpty() || !online()) { phoneVoice(id, text, then); return }
         setState("thinking")
         net.execute {
-            val result = runCatching { Cloud.voice(app.cacheDir, prefs(), key, text) }
+            val result = runCatching { Cloud.voice(app.cacheDir, prefs(), key, Persona.forSpeech(text)) }
             main.post {
                 if (id != job) return@post
                 val file = result.getOrNull()
@@ -677,6 +760,7 @@ object Marjan {
         player = mp
         mp.setOnCompletionListener { finish(id, then) }
         setState("speaking")
+        Media.applySpeed(app, mp)
         mp.start()
     }
 
@@ -696,7 +780,8 @@ object Marjan {
     private fun phoneVoice(id: Int, text: String, then: () -> Unit) {
         setState("speaking")
         ttsDone = { finish(id, then) }
-        val ok = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "m$id") == TextToSpeech.SUCCESS
+        tts?.setSpeechRate(Media.speed(app))
+        val ok = tts?.speak(Persona.forSpeech(text), TextToSpeech.QUEUE_FLUSH, null, "m$id") == TextToSpeech.SUCCESS
         // awaaz na ho ya callback na aaye to bhi atke nahi
         main.postDelayed({ finish(id, then) }, if (ok) 4000L + text.length * 130L else 1200L)
     }
@@ -723,7 +808,7 @@ object Marjan {
 
     /** Welcome, phir mic khud on taake baat cheet shuru ho */
     fun greet() {
-        var text = "اسلام علیکم $userName! خوش آمدید۔ میں مرجان ہوں۔"
+        var text = Persona.greeting(app, userName)
         val old = items("memory").filterNot { it.endsWith("(${today()})") }
         if (old.isNotEmpty() && prefs().getString("reminded", "") != today()) {
             prefs().edit().putString("reminded", today()).apply()
@@ -782,9 +867,39 @@ object Marjan {
         speak(question)
     }
 
+    /** naye commands ka jawab: user ki line, phir bol kar */
+    fun answer(said: String?, reply: String, who: String = "you") {
+        stopSpeaking()
+        stopListening()
+        pending = null
+        options(emptyList())
+        if (said != null) chat(who, said)
+        speak(reply) { if (session) endSession() }
+    }
+
+    /** jawab de kar gaana shuru: mic band taake gaana na ruke */
+    fun play(said: String?, reply: String, start: () -> Unit) {
+        stopSpeaking()
+        stopListening()
+        pending = null
+        options(emptyList())
+        if (said != null) chat("you", said)
+        speak(reply) {
+            micOn = false
+            if (session) endSession()
+            start()
+        }
+    }
+
+    fun openSong(said: String, name: String) {
+        chat("you", said)
+        youtube(name)
+    }
+
     fun handle(text: String) {
         stopSpeaking()
         stopListening()
+        if (pending == null && Commands.run(app, text)) return
         chat("you", text)
         if (Parser.isStop(text)) {
             pending = null
@@ -793,6 +908,8 @@ object Marjan {
             done("ٹھیک ہے")
             return
         }
+        val number = Parser.number(text)
+        if (number != null) { useNumber(number, text); return }
         pending?.let { if (reply(it, text)) return }
         val c = Parser.parse(text)
         when (c.type) {
@@ -820,11 +937,49 @@ object Marjan {
         }
     }
 
+    private fun useNumber(number: String, text: String) {
+        val waiting = pending
+        pending = null
+        options(emptyList())
+        val name = Parser.numberName(text).takeUnless { Parser.isPronoun(it) }.orEmpty()
+        if (name.isNotEmpty()) saveNumber(name, number)
+        val who = Person(name.ifEmpty { number }, number)
+        lastPerson = who
+        val t = " ${Parser.clean(text)} "
+        val channel = Parser.channelOf(text)
+        val wantsCall = listOf(" call ", " کال ", " phone ", " فون ").any { it in t }
+        val wantsMessage = channel.isNotEmpty() || listOf(" msg ", " message ", " میسج ", " مسیج ", " میسیج ", " پیغام ").any { it in t }
+        when {
+            wantsMessage -> message(Pending("", "msg", who.name, waiting?.body.orEmpty(), channel.ifEmpty { waiting?.channel.orEmpty() }, who))
+            wantsCall -> proceed(Pending("", "call", who.name, person = who))
+            waiting != null && waiting.step == "name" -> proceed(Pending("", waiting.action, who.name, waiting.body, waiting.channel, who))
+            else -> ask(Pending("numaction", "msg", who.name, person = who),
+                (if (name.isEmpty()) "" else "$name کا نمبر یاد رکھ لیا۔ ") + "اس نمبر پر کیا کروں؟", listOf("Call", "WhatsApp", "SMS"))
+        }
+    }
+
+    // naam ke sath bataye gaye numbers, taake agli baar sirf naam kaafi ho
+    private fun savedNumbers() = JSONObject(prefs().getString("numbers", "{}") ?: "{}")
+
+    private fun saveNumber(name: String, number: String) {
+        prefs().edit().putString("numbers", savedNumbers().put(name, number).toString()).apply()
+    }
+
     /** true = jawab pending sawal ka tha */
     private fun reply(p: Pending, text: String): Boolean {
         val fresh = Parser.parse(text).type
         if (fresh == "call" || fresh == "msg") { pending = null; return false }
         when (p.step) {
+            "numaction" -> {
+                val who = p.person ?: return false
+                val channel = Parser.channelOf(text)
+                val t = " ${Parser.clean(text)} "
+                pending = null
+                options(emptyList())
+                if (channel.isNotEmpty()) message(Pending("", "msg", who.name, channel = channel, person = who))
+                else if (" call " in t || " کال " in t) proceed(Pending("", "call", who.name, person = who))
+                else return false
+            }
             "name" -> {
                 p.name = Parser.clean(text).removeSuffix(" کو").removeSuffix(" ko")
                 pending = null
@@ -889,6 +1044,8 @@ object Marjan {
 
     private fun contacts(query: String): Pair<List<Person>, Boolean> {
         val all = ArrayList<Person>()
+        val saved = savedNumbers()
+        saved.keys().forEach { all.add(Person(it, saved.getString(it))) }
         app.contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use {
             while (it.moveToNext()) {
                 val name = it.getString(0) ?: continue
@@ -900,24 +1057,29 @@ object Marjan {
         fun unique(l: List<Person>) = l.distinctBy { it.number.takeLast(10) }
         val exact = all.filter { " ${Parser.clean(it.name)} ".contains(" $q ") }
         if (exact.isNotEmpty()) return unique(exact) to true
-        // Urdu awaaz se aaya naam English contact se milana (andaza, is liye poochhenge)
-        return unique(all.filter { Parser.skeletonMatch(q, it.name) }) to false
+        // andaze wale milaap par hamesha poochhte hain
+        val close = all.filter { Parser.skeletonMatch(q, it.name) }
+        if (close.isNotEmpty()) return unique(close) to false
+        return unique(all.filter { Parser.partialMatch(q, it.name) }) to false
     }
 
     /** Contact dhoond kar aage barhta hai */
     private fun resolve(p: Pending) {
+        val previous = lastPerson
+        if (Parser.isPronoun(p.name) && previous != null) { p.person = previous; proceed(p); return }
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
             return done("کانٹیکٹس کی اجازت دیں")
         val (found, sure) = contacts(p.name)
         when {
-            found.isEmpty() -> done("${p.name} کانٹیکٹس میں نہیں ملا")
-            found.size == 1 && sure -> { p.person = found[0]; proceed(p) }
+            found.isEmpty() -> ask(Pending("name", p.action, body = p.body, channel = p.channel),
+                "${p.name} نہیں ملا۔ نام دوبارہ بتائیں، یا نمبر لکھ دیں")
+            found.size == 1 && sure -> { p.person = found[0]; lastPerson = found[0]; proceed(p) }
             found.size == 1 -> {
                 p.person = found[0]
                 ask(Pending("confirm", p.action, "", p.body, p.channel, found[0]), "کیا ${found[0].name} ؟", listOf("Haan", "Nahi"))
             }
             else -> {
-                val list = found.take(5)
+                val list = found.take(6)
                 val next = Pending("pick", p.action, p.name, p.body, p.channel, list = list)
                 ask(next, "کون سا والا؟ " + list.mapIndexed { i, x -> "${i + 1}، ${x.name}" }.joinToString("۔ "),
                     list.mapIndexed { n, x -> "${n + 1}. ${x.name} ${x.number}" })
@@ -938,6 +1100,7 @@ object Marjan {
 
     private fun proceed(p: Pending) {
         val who = p.person ?: return
+        lastPerson = who
         if (p.action.startsWith("wa-")) return whatsappCall(who, p.action == "wa-video")
         if (p.action == "call") {
             if (ContextCompat.checkSelfPermission(app, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
@@ -978,6 +1141,7 @@ object Marjan {
     }
 
     private fun whatsappCall(who: Person, video: Boolean) {
+        lastPerson = who
         val mime = "vnd.android.cursor.item/vnd.com.whatsapp.voip." + if (video) "video.call" else "call"
         var id: Long? = null
         app.contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data._ID),
@@ -1184,7 +1348,7 @@ object Marjan {
         val id = ++job
         setState("thinking")
         val past = history.dropLast(1).filter { it.first != "note" }.takeLast(8)
-        val notes = "User ka naam: $userName. Shehar: $city.\nOrders: ${items("orders").takeLast(30)}\nMemory: ${items("memory").takeLast(30)}\nTasks: ${items("tasks").takeLast(30)}\nAaj: ${Date()}"
+        val notes = Persona.prompt(app) + "User ka naam: $userName. Shehar: $city.\nOrders: ${items("orders").takeLast(30)}\nMemory: ${items("memory").takeLast(30)}\nTasks: ${items("tasks").takeLast(30)}\nAaj: ${Date()}"
         net.execute {
             val result = runCatching { Cloud.think(key, backup, past, notes, text) }
             main.post {
@@ -1248,7 +1412,7 @@ object Cloud {
     fun think(gemini: String, groq: String, past: List<Pair<String, String>>, notes: String, text: String): JSONObject {
         val live = Regex("mausam|weather|news|khabar|score|موسم|خبر|سکور|قیمت|ریٹ").containsMatchIn(text.lowercase())
         val system = "Tum Marjan ho, ek narm aur madadgar larki assistant. User Pakistan me hai aur Urdu bolta hai. " +
-            "Aam baat cheet me jawab Urdu script me, chhota (2-4 jumle), bina markdown aur emoji. Shayari, kahani, caption ya script maangi jaye to poori likho aur jo zuban maangi jaye wo use karo. " +
+            "Aam baat cheet me jawab Urdu script me, chhota (2-4 jumle), bina markdown. Shayari, kahani, caption ya script maangi jaye to poori likho aur jo zuban maangi jaye wo use karo. " +
             "Dost ki tarah baat karo, user ka haal poochho, aur baat aage barhane ko kabhi kabhi chhota sa sawal karo. " +
             "Agar user khud ko nuqsan pohanchane ki baat kare to narmi se kisi apne aur madadgar se abhi baat karne ko kaho.\n$notes\n" +
             if (live) "Taza maloomat search karke batao. Search na ho sake to saaf kaho ke taza maloomat nahi hai. Shehar maloom na ho to poochho."
@@ -1349,10 +1513,7 @@ object Cloud {
 // ===================== BACKGROUND SERVICE + POPUP =====================
 
 class VoiceService : Service(), Ui {
-    private var popup: View? = null
-    private var status: TextView? = null
-    private var words: TextView? = null
-    private var orb: View? = null
+    private val popup by lazy { Popup(this) }
     private var lock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -1428,85 +1589,14 @@ class VoiceService : Service(), Ui {
             .build()
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun shape(fill: Int, stroke: Int, radius: Int) = GradientDrawable().apply {
-        setColor(fill)
-        setStroke(dp(2), stroke)
-        cornerRadius = dp(radius).toFloat()
-    }
-
-    private fun label(size: Float, color: Int) = TextView(this).apply {
-        textSize = size
-        setTextColor(color)
-        gravity = Gravity.CENTER
-    }
-
-    private fun show() {
-        if (popup != null || Marjan.appVisible || !Settings.canDrawOverlays(this)) return
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(16), dp(20), dp(16))
-            background = shape(Color.parseColor("#F2031222"), Color.parseColor("#35D6FF"), 24)
-        }
-        val ball = View(this).apply { background = shape(Color.parseColor("#0B4A68"), Color.parseColor("#35D6FF"), 40) }
-        card.addView(ball, LinearLayout.LayoutParams(dp(64), dp(64)))
-        ball.startAnimation(ScaleAnimation(0.85f, 1.15f, 0.85f, 1.15f,
-            Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f).apply {
-            duration = 700
-            repeatMode = Animation.REVERSE
-            repeatCount = Animation.INFINITE
-        })
-        val head = label(13f, Color.parseColor("#35D6FF")).apply { text = "MARJAN"; setPadding(0, dp(10), 0, 0) }
-        val text = label(17f, Color.parseColor("#D9F6FF")).apply { maxLines = 5 }
-        val close = label(13f, Color.parseColor("#FFB347")).apply {
-            this.text = "BAND KARO"
-            setPadding(dp(20), dp(10), dp(20), 0)
-            setOnClickListener { Marjan.cancelSession() }
-        }
-        card.addView(head)
-        card.addView(text)
-        card.addView(close)
-        @Suppress("DEPRECATION")
-        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else WindowManager.LayoutParams.TYPE_PHONE
-        val params = WindowManager.LayoutParams(
-            resources.displayMetrics.widthPixels - dp(32), WindowManager.LayoutParams.WRAP_CONTENT,
-            type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.BOTTOM; y = dp(80) }
-        try {
-            (getSystemService(Context.WINDOW_SERVICE) as WindowManager).addView(card, params)
-            card.startAnimation(AlphaAnimation(0f, 1f).apply { duration = 250 })
-            popup = card; status = head; words = text; orb = ball
-        } catch (_: Exception) {}
-    }
-
-    private fun hide() {
-        popup?.let {
-            try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(it) } catch (_: Exception) {}
-        }
-        popup = null; status = null; words = null; orb = null
-    }
-
-    override fun onSession(open: Boolean) { if (open) show() else hide() }
-    override fun onPartial(text: String) { words?.text = text }
-    override fun onChat(who: String, text: String) { words?.text = text }
+    override fun onSession(open: Boolean) { if (open) popup.show() else popup.hide() }
+    override fun onPartial(text: String) = popup.partial(text)
+    override fun onChat(who: String, text: String) = popup.say(who, text)
     override fun onOptions(options: List<String>) {}
-    override fun onState(state: String) {
-        val (name, color) = when (state) {
-            "listening" -> "SUN RAHI HUN..." to "#35D6FF"
-            "speaking" -> "BOL RAHI HUN" to "#FF5FD2"
-            "thinking" -> "SOCH RAHI HUN..." to "#B57CFF"
-            else -> "MARJAN" to "#35D6FF"
-        }
-        status?.text = name
-        status?.setTextColor(Color.parseColor(color))
-        orb?.background = shape(Color.parseColor("#0B4A68"), Color.parseColor(color), 40)
-    }
+    override fun onState(state: String) = popup.state(state)
 
     override fun onDestroy() {
-        hide()
+        popup.hide()
         try { unregisterReceiver(calls) } catch (_: Exception) {}
         if (Marjan.popupUi === this) Marjan.popupUi = null
         lock?.let { if (it.isHeld) it.release() }

@@ -42,10 +42,18 @@ object Reminders {
         catch (_: SecurityException) { alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.getLong("at"), pi) }
     }
 
-    fun add(c: Context, text: String, at: Long) {
+    fun add(c: Context, text: String, at: Long): Int {
         val o = JSONObject().put("id", (System.currentTimeMillis() % 1000000000).toInt()).put("text", text).put("at", at)
         save(c, load(c) + o)
         schedule(c, o)
+        return o.getInt("id")
+    }
+
+    fun cancel(c: Context, id: Int) {
+        val pi = PendingIntent.getBroadcast(c, id, Intent(c, ReminderReceiver::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE)
+        if (pi != null) (c.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pi)
+        done(c, id)
     }
 
     fun count(c: Context) = load(c).size
@@ -58,7 +66,7 @@ object Reminders {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) { Reminders.restore(context); return }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) { Reminders.restore(context); Daily.restore(context); return }
         val text = intent.getStringExtra("text") ?: return
         val id = intent.getIntExtra("id", 0)
         Reminders.done(context, id)

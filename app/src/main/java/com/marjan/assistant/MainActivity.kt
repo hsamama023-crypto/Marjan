@@ -1,6 +1,8 @@
 package com.marjan.assistant
 
 import android.Manifest
+import android.app.KeyguardManager
+import android.view.View
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -20,6 +22,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -31,6 +34,52 @@ class MainActivity : AppCompatActivity(), Ui {
     private lateinit var web: WebView
     private var ready = false
     private var greet = false
+
+    private var picked: ((Uri) -> Unit)? = null
+    private var picking = false
+    private val opener = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        picking = false
+        if (uri != null) picked?.invoke(uri)
+    }
+
+    fun pick(types: Array<String>, then: (Uri) -> Unit) {
+        picked = then
+        picking = true
+        opener.launch(types)
+    }
+
+    private var saved: ((Uri) -> Unit)? = null
+    private val creator = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        picking = false
+        if (uri != null) saved?.invoke(uri)
+    }
+
+    fun create(name: String, then: (Uri) -> Unit) {
+        saved = then
+        picking = true
+        creator.launch(name)
+    }
+
+    private var shot: ((Uri) -> Unit)? = null
+    private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        picking = false
+        if (ok) shot?.invoke(photoUri())
+    }
+
+    private fun photoUri(): Uri {
+        val dir = java.io.File(cacheDir, "share").apply { mkdirs() }
+        return androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", java.io.File(dir, "photo.jpg"))
+    }
+
+    /** phone ka camera app (CAMERA permission ki zaroorat nahi) */
+    fun shoot(then: (Uri) -> Unit) {
+        shot = then
+        picking = true
+        try { camera.launch(photoUri()) } catch (_: Exception) {
+            picking = false
+            toast("Camera app nahi mili")
+        }
+    }
 
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (!granted(Manifest.permission.RECORD_AUDIO)) toast("Mic ki permission zaroori hai")
@@ -52,8 +101,10 @@ class MainActivity : AppCompatActivity(), Ui {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
         }
         web.addJavascriptInterface(Bridge(), "Android")
+        web.addJavascriptInterface(Pro(this), "Pro")
         web.loadUrl("file:///android_asset/index.html")
         setContentView(web)
+        if (savedInstanceState == null) { takeShare(intent); takeSay(intent) }
 
         val wanted = mutableListOf(
             Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
@@ -63,10 +114,96 @@ class MainActivity : AppCompatActivity(), Ui {
         if (missing.isNotEmpty() && savedInstanceState == null) ask.launch(missing.toTypedArray())
     }
 
+    /** voice note: app se chuni hui ya WhatsApp se share ki hui */
+    fun voiceNote(uri: Uri) {
+        val mime = contentResolver.getType(uri)?.substringBefore(';') ?: "audio/ogg"
+        val name = Marjan.userName
+        Marjan.external("🎧 Voice note", "وائس نوٹ سمجھ نہیں آیا۔ Gemini key اور نیٹ چیک کریں۔") {
+            val bytes = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+            if (bytes.size > 10_000_000) "یہ آڈیو بہت بڑی ہے" else Media.ask(Marjan.geminiKey, bytes, mime,
+                "Tum Marjan ho. Ye voice note $name ne sunaya hai. Urdu script me batao us me kya kaha gaya, phir chhota sa mashwara ya jawab do. Markdown mat likho.")
+        }
+    }
+
+    private var shared: Uri? = null
+    private var toSay: String? = null
+
+    var unlocked = false
+    private var unlocking = false
+    private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        unlocking = false
+        if (it.resultCode == RESULT_OK) {
+            unlocked = true
+            web.visibility = View.VISIBLE
+        } else finish()
+    }
+
+    private fun checkLock() {
+        if (unlocked || unlocking || !Persona.prefs(this).getBoolean("lock", false)) return
+        @Suppress("DEPRECATION")
+        val screen = (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager)
+            .createConfirmDeviceCredentialIntent("Marjan PRO", "App kholne ke liye") ?: return
+        unlocking = true
+        web.visibility = View.INVISIBLE
+        unlock.launch(screen)
+    }
+
+    /** notification ya alarm se aaya hua jumla */
+    private fun takeSay(intent: Intent?) {
+        if (intent?.getBooleanExtra("mic", false) == true) {
+            // home screen widget se: app khulte hi sunna shuru
+            intent.removeExtra("mic")
+            greet = false
+            web.postDelayed({ Marjan.listen() }, 900)
+            return
+        }
+        val text = intent?.getStringExtra("say") ?: return
+        val alarm = intent.getBooleanExtra("alarm", false)
+        intent.removeExtra("say")
+        if (alarm && Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+        toSay = if (alarm) "اٹھ جاؤ ${Marjan.userName}! $text" else text
+        if (ready) sayPending()
+    }
+
+    private fun sayPending() {
+        val text = toSay ?: return
+        toSay = null
+        greet = false
+        web.postDelayed({ Marjan.say(text) }, 600)
+    }
+
+    private fun takeShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("audio/") != true) return
+        @Suppress("DEPRECATION")
+        shared = intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        intent.action = null
+        if (ready) askShare()
+    }
+
+    private fun askShare() {
+        val uri = shared ?: return
+        shared = null
+        AlertDialog.Builder(this)
+            .setMessage("Ye audio jawab ke liye Google Gemini ko bheji jayegi. Bhejein?")
+            .setPositiveButton("Haan") { _, _ -> voiceNote(uri) }
+            .setNegativeButton("Nahi", null)
+            .show()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeShare(intent)
+        takeSay(intent)
+    }
+
     private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 
     override fun onResume() {
         super.onResume()
+        checkLock()
         Marjan.appUi = this
         Marjan.setVisible(true)
         startWakeService()
@@ -90,9 +227,19 @@ class MainActivity : AppCompatActivity(), Ui {
         catch (_: Exception) { toast("Background service shuru nahi hui") }
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 
-    private fun js(code: String) {
+    override fun onStop() {
+        // secret chat app se nikalte hi mit jati hai
+        if (!picking && !isChangingConfigurations && Chats.dropSecret(this)) {
+            Marjan.reload()
+            js("Chat.reload()")
+        }
+        if (!picking && !unlocking && !isChangingConfigurations) unlocked = false
+        super.onStop()
+    }
+
+    fun js(code: String) {
         if (ready) web.evaluateJavascript(code, null)
     }
 
@@ -154,10 +301,12 @@ class MainActivity : AppCompatActivity(), Ui {
         @JavascriptInterface
         fun ready() = ui {
             this@MainActivity.ready = true
-            Marjan.history.forEach { onChat(it.first, it.second) }
+            js("Chat.reload()")
             onState(Marjan.state)
             pushLists()
             pushSettings()
+            if (shared != null) { greet = false; askShare() }
+            sayPending()
             if (greet) { greet = false; Marjan.greet() }
         }
 

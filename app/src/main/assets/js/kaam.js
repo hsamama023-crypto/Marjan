@@ -1,0 +1,33 @@
+/* Kaam: notes, hisab, birthday, smart alarm, dua, AI madadgar, roza, lock */
+const Data={list:key=>P('data.list',{key})||[],add:(key,item)=>P('data.add',{key,item}),del:(key,at)=>P('data.del',{key,at}),set:(key,items)=>P('data.set',{key,items})};
+(()=>{
+const day=t=>new Date(t).toLocaleDateString('en',{day:'numeric',month:'short'});
+const item=(html,id)=>'<div class="item"><span>'+html+'</span><button data-d="'+id+'">🗑️</button></div>';
+function notes(){X.sheet('Notes','<textarea id="in" placeholder="Note likhein"></textarea><button class="wide" id="add">Save</button>'+Data.list('notes').reverse().map(n=>item('<small>'+day(n.at)+'</small><br>'+X.esc(n.text),n.at)).join(''),{
+  '#add':()=>{const v=X.val('#in');if(v){Data.add('notes',{text:v});notes()}},'[data-d]':n=>{if(confirm('Mitayein?')){Data.del('notes',+n.dataset.d);notes()}}})}
+function money(){const d=Data.list('money'),sum=f=>d.filter(f).reduce((a,x)=>a+x.amount,0);
+  X.sheet('Paisa hisab','<div class="big">'+sum(()=>true)+'</div><small>Aamdani '+sum(x=>x.amount>0)+' · Kharcha '+(-sum(x=>x.amount<0))+'</small><input id="am" type="number" inputmode="numeric" placeholder="Raqam"><input id="wh" placeholder="Kis cheez ke"><button class="wide" id="in">+ Aamdani</button><button class="wide" id="out">− Kharcha</button>'+d.reverse().map(x=>item(X.esc(x.text)+' <b>'+x.amount+'</b><br><small>'+day(x.at)+'</small>',x.at)).join(''),{
+  '#in':()=>add(1),'#out':()=>add(-1),'[data-d]':n=>{if(confirm('Mitayein?')){Data.del('money',+n.dataset.d);money()}}});
+  function add(s){const v=Math.abs(+X.val('#am'));if(v){Data.add('money',{amount:s*v,text:X.val('#wh')||(s>0?'Aamdani':'Kharcha')});money()}}}
+const daily=type=>(P('daily.list')||[]).filter(x=>x.type===type);
+const two=n=>String(n).padStart(2,'0');
+function birthdays(){X.sheet('Birthday yaad','<input id="nm" placeholder="Kis ki birthday?"><input id="dt" type="date"><button class="wide" id="add">Yaad rakho</button><small>Har saal subah 9 baje notification.</small>'+daily('birthday').map(b=>item(X.esc(b.text)+' <small>'+b.day+'/'+b.month+'</small>',b.id)).join(''),{
+  '#add':()=>{const n=X.val('#nm'),d=$('dt')||X.q('#dt');const[y,m,dd]=X.val('#dt').split('-').map(Number);if(n&&m){P('daily.add',{type:'birthday',text:'آج '+n+' کی سالگرہ ہے! مبارک باد دیں 🎂',h:9,m:0,month:m,day:dd});birthdays()}},'[data-d]':n=>{P('daily.remove',{id:+n.dataset.d});birthdays()}})}
+function alarm(){X.sheet('Smart alarm','<input id="tm" type="time"><input id="tx" placeholder="Marjan kya bole?" value="نیا دن شروع ہو گیا"><button class="wide" id="add">Roz ka alarm lagao</button><small>Marjan ki awaaz me jagane ke liye "Popup ki ijazat" zaroori hai. Warna sirf notification aayegi. Zaroori alarm ke liye phone ka alarm bhi lagayein.</small>'+daily('alarm').map(a=>item(two(a.h)+':'+two(a.m)+' · '+X.esc(a.text),a.id)).join(''),{
+  '#add':()=>{const t=X.val('#tm');if(t){const[h,m]=t.split(':').map(Number);P('daily.add',{type:'alarm',text:X.val('#tx')||'جاگ جاؤ',h,m});alarm()}},'[data-d]':n=>{P('daily.remove',{id:+n.dataset.d});alarm()}})}
+const duas=[['Sone se pehle','اللَّهُمَّ بِاسْمِكَ أَمُوتُ وَأَحْيَا','Ae Allah, tere naam se marta aur jeeta hun'],['Jaagne par','الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ','Shukar Allah ka jis ne hamein dobara zinda kiya'],['Khane se pehle','بِسْمِ اللَّهِ','Allah ke naam se'],['Khane ke baad','الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا وَجَعَلَنَا مُسْلِمِينَ','Shukar Allah ka jis ne khilaya, pilaya aur musalman banaya'],['Safar','سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَى رَبِّنَا لَمُنْقَلِبُونَ','Pak hai woh jis ne is sawari ko hamare bas me kiya'],['Ilm','رَبِّ زِدْنِي عِلْمًا','Ae mere Rab, mera ilm barha'],['Waldain','رَبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا','Ae mere Rab, un par rehm farma']];
+function dua(){X.sheet('Dua mode',duas.map(([n,a,u])=>'<div class="item"><span><small>'+n+'</small><br><span style="font-size:1.35rem;display:block;direction:rtl">'+a+'</span><small>'+u+'</small></span></div>').join(''))}
+const ai=(title,hint,make)=>()=>X.sheet(title,'<textarea id="in" placeholder="'+hint+'"></textarea><button class="wide" id="go">Poochho</button>',{'#go':()=>{const v=X.val('#in');if(v)X.ask(title+': '+v,make(v))}});
+let times=null;try{times=JSON.parse(localStorage.getItem('namaz'))}catch(e){}
+window.onWeather=(weather,next,n)=>{times=n;try{localStorage.setItem('namaz',JSON.stringify(n))}catch(e){}P('kaam.cache',{weather,namaz:next})};
+function roza(){X.sheet('Roza aur namaz',times?['Imsak','Fajr','Dhuhr','Asr','Maghrib','Isha'].map(k=>'<div class="item"><span>'+({Imsak:'Sehri khatam',Maghrib:'Maghrib / Iftar',Dhuhr:'Zuhr'}[k]||k)+'</span><b>'+times[k].slice(0,5)+'</b></div>').join('')+'<small>Waqt internet se (Karachi method). Apni masjid ke waqt se mila lein.</small>':'<small>Waqt abhi nahi mile. Net chalu karke app dobara kholein.</small>')}
+function lock(){const on=P('kaam.lock');X.sheet('App lock','<div class="big">'+(on?'ON':'OFF')+'</div><button class="wide" id="t">'+(on?'Band karein':'Chalu karein')+'</button><small>Phone ka apna face / fingerprint / pattern istemal hota hai. Yeh sirf app ki screen lock karta hai.</small>',{'#t':()=>{if(!P('kaam.setLock',{on:!on}))alert('Pehle phone me screen lock lagayein');lock()}})}
+X.section('Kaam',[['📝','Notes',notes],['💰','Paisa hisab',money],['🎂','Birthday',birthdays],['⏰','Smart alarm',alarm],['🤲','Dua mode',dua],['🌙','Roza/Namaz',roza],
+  ['🍲','Recipe',ai('Recipe','Kya pakana hai, ya ghar me kya hai?',v=>'Asaan Pakistani recipe batao (samaan aur tareeqa): '+v)],
+  ['📚','Padhai',ai('Padhai madad','Kaunsa sawal ya topic?',v=>'Ustad ki tarah asaan lafzon aur misal se samjhao: '+v)],
+  ['📖','Kahani',ai('Kahani','Kis bare me?',v=>'Ek dilchasp chhoti kahani sunao: '+v)],
+  ['❓','Quiz game',()=>X.send('sawal jawab game khelte hain, ek ek sawal poochho aur mere jawab ka intezar karo')],
+  ['🌿','Gharelu nuskha',ai('Gharelu nuskha','Kya takleef hai?',v=>'Sirf gharelu dekh bhaal batao (koi dawai ya dose nahi), aur kab doctor ke paas jana zaroori hai: '+v)],
+  ['🔤','Naya lafz',()=>X.ask('Aaj ka naya lafz','Aaj ('+new Date().toDateString()+') ke liye ek naya English lafz do: matlab Urdu me, talaffuz aur ek misal')],
+  ['🔒','App lock',lock],['📴','Offline',()=>X.sheet('Offline mode','<small>Net ke baghair bhi likh kar chalte hain: call, SMS, alarm, torch, volume, notes, hisab, shopping, tasbeeh, dua. AI jawab, mausam aur ElevenLabs awaaz ko net chahiye. Awaaz se pehchan phone ki Google speech par hai, offline Urdu har phone me nahi hoti.</small>')]]);
+})();
