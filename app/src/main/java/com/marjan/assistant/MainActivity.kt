@@ -1,224 +1,215 @@
 package com.marjan.assistant
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.provider.ContactsContract.CommonDataKinds.Phone
-import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
-import org.json.JSONObject
-import java.util.Locale
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
 
-class MainActivity : AppCompatActivity() {
-
-    private val askContacts = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { ok -> if (!ok) toast("Contacts permission nahi mili") }
-
-    private val listen = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        js("appListening(false)")
-        val text = result.data
-            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull() ?: return@registerForActivityResult
-        // Web page save / search / time khud sambhalta hai, baqi command() ko bhejta hai
-        js("run(${JSONObject.quote(text)})")
-    }
+class MainActivity : AppCompatActivity(), Ui {
 
     private lateinit var web: WebView
+    private var ready = false
+    private var greet = false
+
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (!granted(Manifest.permission.RECORD_AUDIO)) toast("Mic ki permission zaroori hai")
+        startWakeService()
+        pushSettings()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Marjan.init(this)
+        greet = savedInstanceState == null
         web = WebView(this)
+        web.setBackgroundColor(0xFF01060D.toInt())
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
-        web.webChromeClient = WebChromeClient() // delete wala confirm() dikhane ke liye
+        web.webChromeClient = WebChromeClient()
         web.webViewClient = object : WebViewClient() {
-            // Bahar ke links app ke andar nahi khulte
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                open(request.url.toString())
-                return true
-            }
+            // App ke andar koi bahar ka page nahi khulta
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
         }
         web.addJavascriptInterface(Bridge(), "Android")
         web.loadUrl("file:///android_asset/index.html")
         setContentView(web)
-        tts = TextToSpeech(this) {
-            tts?.language = Locale("ur", "PK")
-            tts?.setPitch(1.25f)
-        }
-        if (savedInstanceState == null) play("salam")
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS)
-            != PackageManager.PERMISSION_GRANTED
-        ) askContacts.launch(Manifest.permission.READ_CONTACTS)
+
+        val wanted = mutableListOf(
+            Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
+            Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS)
+        if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
+        val missing = wanted.filterNot { granted(it) }
+        if (missing.isNotEmpty() && savedInstanceState == null) ask.launch(missing.toTypedArray())
     }
 
-    inner class Bridge {
-        @JavascriptInterface
-        fun listen() = runOnUiThread { startListening() }
+    private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 
-        @JavascriptInterface
-        fun command(text: String) = runOnUiThread { this@MainActivity.command(text) }
-
-        @JavascriptInterface
-        fun openUrl(url: String) = runOnUiThread {
-            if (url.startsWith("https://")) open(url)
-        }
+    override fun onResume() {
+        super.onResume()
+        Marjan.appUi = this
+        Marjan.setVisible(true)
+        startWakeService()
+        pushSettings()
     }
 
-    private fun startListening() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            // en-IN se Roman likhai aati hai, jo contact names se match hoti hai
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-        player?.pause()
-        js("appListening(true)")
-        try { listen.launch(intent) }
-        catch (e: Exception) {
-            js("appListening(false)")
-            toast("Speech recognition nahi mili")
-        }
-    }
-
-    private fun js(code: String) = web.evaluateJavascript(code, null)
-
-    private fun say(text: String) = js("appReply(${JSONObject.quote(text)})")
-
-    private fun command(text: String) {
-        // Misal: "Ali ko message main aa raha hu"
-        val msg = Regex("(.+?) ko (?:message|msg)(?: (?:bhejo|bhej do|karo|kar do|likho|send karo)(?: k[ei]\\b)?)? (.+)").find(text)
-        val app = listOf("youtube", "instagram", "calendar", "whatsapp").firstOrNull { it in text }
-        if (msg != null) play("ji") else if (app != null) {
-            play(app)
-            say("Khol rahi hoon")
-        }
-        if (msg == null && app == null && baat(text)) return
-        when {
-            msg != null -> messageContact(msg.groupValues[1].trim(), msg.groupValues[2])
-            "youtube" in text -> openYouTube(text)
-            "instagram" in text -> open("https://www.instagram.com")
-            "calendar" in text -> open("content://com.android.calendar/time/" +
-                System.currentTimeMillis())
-            "whatsapp" in text -> openWhatsApp()
-            else -> toast("Samajh nahi aaya: $text", "samajh")
-        }
-    }
-
-    private fun openYouTube(text: String) {
-        // Command wale lafz hata kar sirf search wali baat rakhein
-        val query = text.replace(Regex("\\b(youtube|kholo|chalao|lagao|karo|open|play|par|pe|per|on)\\b"), " ")
-            .replace(Regex("\\s+"), " ").trim()
-        open(if (query.isEmpty()) "https://www.youtube.com"
-             else "https://www.youtube.com/results?search_query=" + Uri.encode(query))
-    }
-
-    private fun messageContact(name: String, message: String) {
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS)
-            != PackageManager.PERMISSION_GRANTED
-        ) return askContacts.launch(Manifest.permission.READ_CONTACTS)
-
-        val found = linkedMapOf<String, String>() // number -> naam
-        contentResolver.query(
-            Phone.CONTENT_URI,
-            arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER),
-            "${Phone.DISPLAY_NAME} LIKE ?", arrayOf("%$name%"), null
-        )?.use {
-            while (it.moveToNext()) {
-                var n = it.getString(1).filter { c -> c.isDigit() || c == '+' }
-                if (n.startsWith("00")) n = n.drop(2)
-                else if (n.startsWith("0")) n = "92" + n.drop(1) // Pakistan
-                found[n.removePrefix("+")] = it.getString(0)
-            }
-        }
-        if (found.isEmpty()) return toast("$name contacts me nahi mila", "nahi_mila")
-
-        // Ghalat bande ko msg na jaye, is liye aap chunein
-        val numbers = found.keys.toList()
-        val labels = numbers.map { "${found[it]}  +$it" }.toTypedArray()
-        playNext("kis_ko")
-        say("Kis ko bhejna hai?")
-        AlertDialog.Builder(this)
-            .setTitle("Kis ko bhejna hai?")
-            .setItems(labels) { _, i ->
-                open("https://wa.me/${numbers[i]}?text=${Uri.encode(message)}")
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun openWhatsApp() {
-        val intent = packageManager.getLaunchIntentForPackage("com.whatsapp")
-            ?: packageManager.getLaunchIntentForPackage("com.whatsapp.w4b")
-        if (intent != null) startActivity(intent) else toast("WhatsApp installed nahi")
-    }
-
-    private fun open(url: String) {
-        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-        catch (e: Exception) { toast("Ye nahi khul saka") }
-    }
-
-    private var player: MediaPlayer? = null
-    private var tts: TextToSpeech? = null
-
-    // Pyari baatein: (sunne wale lafz, awaaz ki file, jawab)
-    private val baatein = listOf(
-        Triple("college|kalij", "college",
-            "آج آپ پنجاب کالج گئے تھے؟ دن کیسا رہا؟"),
-        Triple("udaas|udas|sad|dukhi|rona", "udaas",
-            "کیا ہوا جان؟ میں سن رہی ہوں۔ دل کی بات بتائیے، اور کسی اپنے سے بھی ضرور بات کیجیے۔"),
-        Triple("thak|thaka|thaki|thakan|thakawat|tired", "thak", "آج بہت تھک گئے ہیں؟ تھوڑا آرام کر لیجیے۔"),
-        Triple("love|pyar|pyaar|pyara|pyari", "pyar", "آپ کی یہ بات بہت پیاری لگی، جان۔"),
-        Triple("kaisi ho|kaise ho|how are you", "haal", "میں ٹھیک ہوں۔ آپ بتائیے، آپ کا دن کیسا رہا؟"),
-        Triple("pari", "pari", "آج اپنی پری جی سے بات ہوئی؟ کیسی تھیں وہ؟ ان کا بہت خیال رکھا کیجیے، وہ تو ایک حور ہیں۔")
-    )
-
-    private fun baat(text: String): Boolean {
-        val b = baatein.firstOrNull { Regex("\\b(?:${it.first})\\b").containsMatchIn(text) } ?: return false
-        say(b.third)
-        // MP3 ho to wohi, warna phone ki awaaz
-        if (resources.getIdentifier(b.second, "raw", packageName) != 0) play(b.second)
-        else tts?.speak(b.third, TextToSpeech.QUEUE_FLUSH, null, b.second)
-        return true
-    }
-
-    // res/raw ki MP3 chalata hai; file na ho to chup rehta hai
-    private fun play(name: String) {
-        val id = resources.getIdentifier(name, "raw", packageName)
-        if (id == 0) return
-        player?.release()
-        player = MediaPlayer.create(this, id)
-        player?.start()
-    }
-
-    // Pehli awaaz chal rahi ho to us ke khatam hone par chalata hai
-    private fun playNext(name: String) {
-        val current = player
-        if (current != null && current.isPlaying) current.setOnCompletionListener { play(name) }
-        else play(name)
+    override fun onPause() {
+        Marjan.setVisible(false)
+        super.onPause()
     }
 
     override fun onDestroy() {
-        player?.release()
-        tts?.shutdown()
+        if (Marjan.appUi === this) Marjan.appUi = null
+        web.destroy()
         super.onDestroy()
     }
 
-    private fun toast(msg: String, sound: String? = null) {
-        say(msg)
-        sound?.let { playNext(it) }
+    private fun startWakeService() {
+        if (!Marjan.wakeEnabled || !granted(Manifest.permission.RECORD_AUDIO)) return
+        try { ContextCompat.startForegroundService(this, Intent(this, VoiceService::class.java)) }
+        catch (_: Exception) { toast("Background service shuru nahi hui") }
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+
+    private fun js(code: String) {
+        if (ready) web.evaluateJavascript(code, null)
+    }
+
+    private fun q(s: String) = JSONObject.quote(s)
+
+    override fun onState(state: String) = js("ui.state(${q(state)})")
+    override fun onChat(who: String, text: String) = js("ui.chat(${q(who)},${q(text)})")
+    override fun onPartial(text: String) = js("ui.partial(${q(text)})")
+    override fun onOptions(options: List<String>) = js("ui.options(${JSONArray(options)})")
+    override fun onSession(open: Boolean) {}
+
+    private fun pushLists() {
+        val o = JSONObject()
+            .put("memory", JSONArray(Marjan.items("memory")))
+            .put("tasks", JSONArray(Marjan.items("tasks")))
+        js("ui.lists($o)")
+    }
+
+    private fun pushSettings() {
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        // key wapas page ko nahi bhejte, sirf itna ke save hai ya nahi
+        val o = JSONObject()
+            .put("gemini", Marjan.geminiKey.isNotEmpty())
+            .put("eleven", Marjan.elevenKey.isNotEmpty())
+            .put("wake", Marjan.wakeEnabled)
+            .put("overlay", Settings.canDrawOverlays(this))
+            .put("battery", power.isIgnoringBatteryOptimizations(packageName))
+        js("ui.settings($o)")
+    }
+
+    private fun openSettingsPage(action: String) {
+        val own = Uri.parse("package:$packageName")
+        try { startActivity(Intent(action, own)) }
+        catch (_: Exception) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own)) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun buzz() {
+        val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(45, VibrationEffect.DEFAULT_AMPLITUDE))
+        else v.vibrate(45)
+    }
+
+    inner class Bridge {
+        private fun ui(block: () -> Unit) = runOnUiThread(block)
+
+        @JavascriptInterface
+        fun ready() = ui {
+            this@MainActivity.ready = true
+            Marjan.history.forEach { onChat(it.first, it.second) }
+            onState(Marjan.state)
+            pushLists()
+            pushSettings()
+            if (greet) { greet = false; Marjan.greet() }
+        }
+
+        @JavascriptInterface
+        fun mic() = ui {
+            buzz()
+            if (!granted(Manifest.permission.RECORD_AUDIO)) ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+            else Marjan.toggleMic()
+        }
+
+        @JavascriptInterface
+        fun quick(kind: String) = ui { buzz(); Marjan.quick(kind) }
+
+        @JavascriptInterface
+        fun send(text: String) = ui { Marjan.handle(text) }
+
+        @JavascriptInterface
+        fun clearChat() = ui { Marjan.clearChat() }
+
+        @JavascriptInterface
+        fun lists() = ui { pushLists() }
+
+        @JavascriptInterface
+        fun remove(key: String, index: Int) = ui {
+            if (key == "memory" || key == "tasks") Marjan.removeItem(key, index)
+            pushLists()
+        }
+
+        @JavascriptInterface
+        fun saveKeys(gemini: String, eleven: String) = ui {
+            // khali box purani key ko nahi mitata
+            if (gemini.isNotBlank()) Marjan.geminiKey = gemini.trim()
+            if (eleven.isNotBlank()) Marjan.elevenKey = eleven.trim()
+            pushSettings()
+            toast("Keys save ho gayin")
+        }
+
+        @JavascriptInterface
+        fun clearKeys() = ui {
+            Marjan.geminiKey = ""
+            Marjan.elevenKey = ""
+            pushSettings()
+        }
+
+        @JavascriptInterface
+        fun setWake(on: Boolean) = ui {
+            Marjan.wakeEnabled = on
+            if (on) {
+                if (!granted(Manifest.permission.RECORD_AUDIO)) ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                else startWakeService()
+                if (!Settings.canDrawOverlays(this@MainActivity)) openSettingsPage(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+            } else {
+                stopService(Intent(this@MainActivity, VoiceService::class.java))
+            }
+            pushSettings()
+        }
+
+        @JavascriptInterface
+        fun overlayPermission() = ui { openSettingsPage(Settings.ACTION_MANAGE_OVERLAY_PERMISSION) }
+
+        @JavascriptInterface
+        fun batteryPermission() = ui {
+            try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            catch (_: Exception) { openSettingsPage(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
+        }
+
+        @JavascriptInterface
+        fun testVoice() = ui { Marjan.speak("اسلام علیکم، میں مرجان ہوں۔") }
     }
 }
