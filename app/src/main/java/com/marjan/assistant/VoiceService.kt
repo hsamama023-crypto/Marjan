@@ -474,6 +474,14 @@ object Marjan {
         resume()
     }
 
+    fun listen() {
+        stopSpeaking()
+        micOn = true
+        silences = 0
+        stopListening()
+        resume()
+    }
+
     fun toggleMic() {
         if (micOn && !busy) {
             micOn = false

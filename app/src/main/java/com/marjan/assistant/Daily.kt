@@ -87,6 +87,18 @@ object Daily {
 class DailyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) Daily.restore(context)
-        else Daily.fire(context, intent.getIntExtra("id", 0))
+        else {
+            val id = intent.getIntExtra("id", 0)
+            if (Daily.all(context).none { it.getInt("id") == id && it.getString("type") == "report" }) Daily.fire(context, id)
+            else {
+                // report se pehle taaza mausam
+                val pending = goAsync()
+                Thread {
+                    Kaam.refresh(context.applicationContext)
+                    Daily.fire(context, id)
+                    pending.finish()
+                }.start()
+            }
+        }
     }
 }

@@ -48,6 +48,18 @@ class MainActivity : AppCompatActivity(), Ui {
         opener.launch(types)
     }
 
+    private var saved: ((Uri) -> Unit)? = null
+    private val creator = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        picking = false
+        if (uri != null) saved?.invoke(uri)
+    }
+
+    fun create(name: String, then: (Uri) -> Unit) {
+        saved = then
+        picking = true
+        creator.launch(name)
+    }
+
     private var shot: ((Uri) -> Unit)? = null
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         picking = false
@@ -138,6 +150,13 @@ class MainActivity : AppCompatActivity(), Ui {
 
     /** notification ya alarm se aaya hua jumla */
     private fun takeSay(intent: Intent?) {
+        if (intent?.getBooleanExtra("mic", false) == true) {
+            // home screen widget se: app khulte hi sunna shuru
+            intent.removeExtra("mic")
+            greet = false
+            web.postDelayed({ Marjan.listen() }, 900)
+            return
+        }
         val text = intent?.getStringExtra("say") ?: return
         val alarm = intent.getBooleanExtra("alarm", false)
         intent.removeExtra("say")
@@ -208,7 +227,7 @@ class MainActivity : AppCompatActivity(), Ui {
         catch (_: Exception) { toast("Background service shuru nahi hui") }
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 
     override fun onStop() {
         // secret chat app se nikalte hi mit jati hai

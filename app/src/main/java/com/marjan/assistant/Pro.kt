@@ -35,6 +35,7 @@ class Pro(private val act: MainActivity) {
                 "kaam" -> kaam(action, args)
                 "music" -> music(action, args)
                 "maze" -> maze(action, args)
+                "extra" -> extra(action, args)
                 else -> null
             }
         }
@@ -178,6 +179,47 @@ class Pro(private val act: MainActivity) {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             act.startActivity(Intent.createChooser(send, "Selfie"))
         }
+        else -> null
+    }
+
+    private fun extra(action: String, a: JSONObject): Any? = when (action) {
+        "backup" -> act.create("marjan-backup.json") { uri ->
+            val ok = runCatching {
+                act.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Backup.make(act).toByteArray()) }
+            }.isSuccess
+            act.toast(if (ok) "Backup save ho gaya" else "Backup save nahi hua")
+        }
+        "restore" -> act.pick(arrayOf("*/*")) { uri ->
+            val ok = runCatching {
+                Backup.restore(act, act.contentResolver.openInputStream(uri)!!.use { it.bufferedReader().readText() })
+            }.isSuccess
+            if (ok) { reload(); act.js("app.lists()") }
+            act.toast(if (ok) "Backup wapas aa gaya" else "Ye Marjan ki backup file nahi ya kharab hai")
+        }
+        "photo" -> {
+            val question = a.optString("q").ifBlank { "Is tasveer me kya hai?" }
+            val send: (Uri) -> Unit = { uri ->
+                val key = Marjan.geminiKey
+                if (key.isEmpty()) Marjan.say("پہلے Settings میں Gemini key ڈالیں۔")
+                else Marjan.external("📷 $question", "تصویر کا جواب نہیں ملا۔ نیٹ اور key دیکھیں۔") {
+                    Media.ask(key, jpeg(act, uri, 1280), "image/jpeg",
+                        "Tum Marjan ho. Is tasveer ko dekh kar Urdu me mukhtasar jawab do. Sawal: $question")
+                }
+            }
+            if (a.getString("from") == "camera") act.shoot(send) else act.pick(arrayOf("image/*"), send)
+        }
+        "report" -> {
+            val app = act.applicationContext
+            Thread {
+                Kaam.refresh(app)
+                act.runOnUiThread { Marjan.say(Kaam.report(app)) }
+            }.start()
+        }
+        "sos" -> Sos.send(act) { text -> act.js("Extra.sos(" + JSONObject.quote(text) + ")") }
+        "focus" -> a.getInt("min").let { min ->
+            Reminders.add(act, "شاباش! $min منٹ کی پڑھائی مکمل ہو گئی 🌟", System.currentTimeMillis() + min * 60000L)
+        }
+        "unfocus" -> Reminders.cancel(act, a.getInt("id"))
         else -> null
     }
 
