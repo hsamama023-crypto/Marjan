@@ -17,7 +17,5 @@ function speed(){const now=P('voice.speed')||1;X.sheet('Awaaz ki raftar',[['Ahis
 function note(){X.sheet('Voice note suniye','<small>Aap jo audio chunenge woh jawab ke liye Google Gemini ko bheji jayegi. WhatsApp voice note par Share daba kar bhi Marjan PRO chun sakte hain.</small><button class="wide" id="a">Audio file chunein</button>',{'#a':()=>{X.close();P('voice.note')}})}
 X.section('Voice',[['📞','Call mode',call],['⏩','Raftar',speed],['🎧','Voice note',note]]);
 /* salam card me chhoti avatar */
-const mini=document.createElement('div');mini.id='mini';$('hello').prepend(mini);
-const draw=()=>mini.innerHTML=window.BM?BM.img(60):AV.svg(52);draw();addEventListener('av',draw);
 return{end}
 })();
