@@ -3,14 +3,14 @@
 const old=document.getElementById('boot');if(old)old.remove();
 if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
 document.head.insertAdjacentHTML('beforeend',`<style>
-#in{position:fixed;inset:0;z-index:60;background:#02060c;animation:none!important;transition:opacity .7s,transform .7s}
-#in canvas{width:100%;height:100%;display:block}
-#in p{position:absolute;left:16px;right:16px;bottom:9%;margin:0;text-align:center;color:#fff;font:600 18px Outfit,system-ui,sans-serif;text-shadow:0 2px 12px #000,0 0 14px #2f9dff}
-#in p span{animation:word .3s both}@keyframes word{from{opacity:0;filter:blur(6px)}}
-#in.out{opacity:0;transform:scale(1.15);pointer-events:none}
+#mintro{position:fixed;inset:0;z-index:60;background:#02060c;animation:none!important;transition:opacity .7s,transform .7s}
+#mintro canvas{width:100%;height:100%;display:block}
+#mintro p{position:absolute;left:16px;right:16px;bottom:9%;margin:0;text-align:center;color:#fff;font:600 18px Outfit,system-ui,sans-serif;text-shadow:0 2px 12px #000,0 0 14px #2f9dff}
+#mintro p span{animation:word .3s both}@keyframes word{from{opacity:0;filter:blur(6px)}}
+#mintro.out{opacity:0;transform:scale(1.15);pointer-events:none}
 </style>`);
-document.body.insertAdjacentHTML('beforeend','<div id="in" role="img" aria-label="Marjan shuru ho rahi hai"><canvas></canvas><p></p></div>');
-const el=document.getElementById('in'),cv=el.firstChild,cap=el.lastChild,g=cv.getContext('2d');
+document.body.insertAdjacentHTML('beforeend','<div id="mintro" role="img" aria-label="Marjan shuru ho rahi hai"><canvas></canvas><p></p></div>');
+const el=document.getElementById('mintro'),cv=el.firstChild,cap=el.lastChild,g=cv.getContext('2d');
 const txt=id=>(document.getElementById(id)||{}).textContent||'';
 let W,H,D,start,done=false,line=0;
 const end=()=>{if(done)return;done=true;el.classList.add('out');setTimeout(()=>el.remove(),750)};

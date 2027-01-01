@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="send_service_info">Marjan sirf WhatsApp me, aap ke haan kehne ke baad, Send ka button dabati hai.</string>
+    <string name="send_service_info">Marjan aap ke haan kehne par WhatsApp ka Send button dabati hai, aur aap ke kehne par (ye parho) screen ka matan sunati hai. Password nahi parhti.</string>
 </resources>

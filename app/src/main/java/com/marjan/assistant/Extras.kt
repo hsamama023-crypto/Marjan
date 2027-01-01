@@ -126,7 +126,28 @@ class SendService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    override fun onServiceConnected() { live = this }
+    override fun onDestroy() { live = null; super.onDestroy() }
+
+    /** screen par jo nazar aa raha hai. Password wale khane nahi parhe jate. */
+    fun screenText(): String {
+        val lines = LinkedHashSet<String>()
+        var left = 1500
+        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || left <= 0 || depth > 40) return
+            if (node.isVisibleToUser && !node.isPassword) {
+                val text = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+                if (text.length > 1 && lines.add(text)) left -= text.length
+            }
+            for (i in 0 until node.childCount) walk(node.getChild(i), depth + 1)
+        }
+        walk(rootInActiveWindow, 0)
+        return lines.joinToString("۔ ").take(1500)
+    }
+
     companion object {
+        var live: SendService? = null
+            private set
         private var expected: String? = null
         private var until = 0L
         fun arm(body: String) { expected = body; until = System.currentTimeMillis() + 12000 }

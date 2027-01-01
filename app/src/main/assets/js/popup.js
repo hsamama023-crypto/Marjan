@@ -2,7 +2,7 @@
 (()=>{
 document.head.insertAdjacentHTML('beforeend',`<style>
 #js{position:fixed;left:8px;right:8px;bottom:6px;z-index:22;box-sizing:border-box;max-height:76px;overflow:auto;padding:8px 14px;border-radius:18px;background:rgba(20,16,28,.88);color:#fff;text-align:center;font:600 15px/1.45 system-ui,sans-serif;unicode-bidi:plaintext}
-#js:empty,#js:empty+#jx{display:none}
+#js:empty{display:none}
 #jx{position:fixed;left:50%;translate:-50% 0;bottom:72px;z-index:23;width:44px;height:44px;border:0;border-radius:50%;background:rgba(20,16,28,.88);color:#fff;font-size:18px}
 </style>`);
 document.body.insertAdjacentHTML('beforeend','<div id="js" aria-live="polite"></div><button id="jx" aria-label="Band karein">✕</button>');

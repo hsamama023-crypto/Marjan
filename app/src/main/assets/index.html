@@ -215,14 +215,17 @@ body[data-s=listening] #eq i,body[data-s=speaking] #eq i{animation:eq .7s ease-i
   <button id="save">Keys save karein</button>
   <button id="clearkeys">Keys mitayein</button>
   <button id="test">Awaaz test karein</button>
-  <label>"Marjan" bol kar popup</label>
+  <label>Background me Marjan</label>
   <button id="wake">OFF</button>
+  <button id="wakeby">Jagane ka tareeqa: Taali</button>
+  <small>2 taali: Marjan aati hai. 3 taali: phone dhoondna.</small><br>
   <button id="overlay">Popup ki ijazat</button>
   <button id="battery">Battery limit hatayein</button>
   <label>Extra ijazat wale features</label>
   <button id="autosend">WhatsApp khud send: OFF</button>
   <button id="notes">Messages sunane ki ijazat</button>
   <button id="callnames">Call par naam: OFF</button>
+  <button id="screen">Screen parhne ki ijazat</button>
   <small>"Khud send" se WhatsApp account par risk ho sakta hai.</small><br>
   <small>Popup ON ho to mic background me chalta rehta hai aur battery zyada lagti hai.</small>
   <button id="close">Wapas</button>
@@ -230,7 +233,7 @@ body[data-s=listening] #eq i,body[data-s=speaking] #eq i{animation:eq .7s ease-i
 <script>
 const $=id=>document.getElementById(id);
 const app=window.Android;
-let chat=[],lists={memory:[],tasks:[]},view='chat',mode='idle',wake=false,auto=false,names=false,voice=true;
+let chat=[],lists={memory:[],tasks:[]},view='chat',mode='idle',wake=false,auto=false,names=false,voice=true,clap=true;
 const titles={chat:'Chat',memory:'Memory',tasks:'Kaam'};
 const texts={idle:'Bolo, me sun rahi hun...',listening:'Sun rahi hun...',speaking:'Bol rahi hun...',thinking:'Soch rahi hun...'};
 function row(who,t){return Object.assign(document.createElement('p'),{className:who,textContent:t,onclick(){app&&app.copy(t)}})}
@@ -248,7 +251,8 @@ const ui={
   options(o){$('options').replaceChildren(...o.map((t,i)=>Object.assign(document.createElement('button'),{textContent:t,onclick:()=>app&&app.send(/^\d\./.test(t)?String(i+1):t)})))},
   lists(o){lists=o;$('nt').textContent=o.tasks.length;$('nr').textContent=o.reminders;$('no').textContent=o.orders.length;if(view!=='chat')render();window.onLists&&onLists()},
   settings(o){window.onProfile&&onProfile(o.name,o.city);wake=o.wake;$('gs').textContent=o.gemini?'✓ save hai':'';$('es').textContent=o.eleven?'✓ save hai':'';$('qs').textContent=o.groq?'✓ save hai':'';
-    voice=o.elevenon;$('eleven').textContent='ElevenLabs awaaz: '+(voice?'ON':'OFF');
+    voice=o.elevenon;clap=o.clap;$('wakeby').textContent='Jagane ka tareeqa: '+(clap?'Taali':'"Marjan" bolna');
+$('eleven').textContent='ElevenLabs awaaz: '+(voice?'ON':'OFF');
     $('wake').textContent=wake?'ON (band karne ke liye dabayein)':'OFF (chalane ke liye dabayein)';
     $('overlay').textContent=o.overlay?'Popup ijazat ✓':'Popup ki ijazat dein';
     auto=o.autosend;names=o.callnames;$('autosend').textContent='WhatsApp khud send: '+(auto?'ON':'OFF');$('callnames').textContent='Call par naam: '+(names?'ON':'OFF');$('notes').textContent=o.notes?'Messages sunane ki ijazat ✓':'Messages sunane ki ijazat dein';
@@ -264,6 +268,8 @@ $('save').onclick=()=>{app&&app.saveKeys($('gk').value,$('ek').value,$('qk').val
 $('clearkeys').onclick=()=>{if(confirm('Sab keys mitayein?'))app&&app.clearKeys()};
 $('test').onclick=()=>app&&app.testVoice();
 $('wake').onclick=()=>app&&app.setWake(!wake);
+$('wakeby').onclick=()=>app&&app.setClap(!clap);
+$('screen').onclick=()=>app&&app.screenPermission();
 $('overlay').onclick=()=>app&&app.overlayPermission();
 $('battery').onclick=()=>app&&app.batteryPermission();
 $('eleven').onclick=()=>{ripple($('eleven'));app&&app.setEleven(!voice)};
@@ -357,5 +363,7 @@ load();app&&app.ready();
 <script src="js/noir.js"></script>
 <script src="js/lock.js"></script>
 <script src="js/intro.js"></script>
+<link rel="stylesheet" href="css/buttons.css">
+<script src="js/icons.js"></script>
 </body>
 </html>

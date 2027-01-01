@@ -1,0 +1,27 @@
+/* ===== naye buttons ===== */
+html body .grid{gap:10px 6px}
+html body .grid button{gap:9px;padding:4px 0}
+html body .grid button:active{background:none;transform:scale(.9)}
+html body .grid button span{position:relative;width:66px;height:66px;border-radius:50%;box-shadow:inset 0 0 18px color-mix(in srgb,var(--cy) 28%,transparent),0 6px 18px color-mix(in srgb,var(--cy) 14%,transparent);background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--cy) 24%,#000),#02070d 72%);transition:box-shadow .25s}
+/* reactor jaisa tukdon wala kinara */
+.grid button span::before{content:'';position:absolute;inset:0;border-radius:50%;padding:1.5px;background:conic-gradient(from 20deg,var(--cy) 0 70deg,#fff0 90deg,color-mix(in srgb,var(--cy) 35%,transparent) 130deg 200deg,#fff0 220deg,var(--cy) 250deg 320deg,#fff0 340deg);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;transition:transform .6s cubic-bezier(.2,1.2,.3,1)}
+.grid button:active span::before,.grid button:focus-visible span::before{transform:rotate(200deg)}
+html body .grid button:active span{border-radius:50%;box-shadow:inset 0 0 26px var(--cy),0 0 26px var(--cy)}
+.grid span svg,#dock>button span svg{width:28px;height:28px;fill:none;stroke:#e9fbff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 4px var(--cy))}
+html body .grid button.danger span{background:radial-gradient(circle at 50% 30%,#5a0a18,#0d0203 72%);box-shadow:inset 0 0 18px #ff3b5c66,0 0 18px #ff3b5c44}
+.grid button.danger span::before{background:#ff3b5c}
+/* dock */
+#dock>button span svg{width:23px;height:23px}
+html body #dock>button{gap:4px}
+/* tabs */
+html body #tabs{gap:8px;padding-block:6px}
+html body #tabs button{box-shadow:inset 0 0 0 1px var(--line);padding:9px 18px;font-weight:500}
+html body #tabs button[aria-selected=true]{background:linear-gradient(135deg,#8fe6ff,var(--cy));color:#00131f;box-shadow:0 0 18px color-mix(in srgb,var(--cy) 60%,transparent)}
+/* sheet aur settings ke buttons */
+html body #xs button,html body #sheet button,html body #panel button{min-height:50px;font-weight:500;border-radius:16px;background:linear-gradient(180deg,color-mix(in srgb,var(--cy) 14%,#000),color-mix(in srgb,var(--cy) 5%,#000));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cy) 38%,transparent),inset 0 1px 0 #ffffff1f}
+html body #xs button:active,html body #sheet button:active,html body #panel button:active{transform:scale(.97);background:color-mix(in srgb,var(--cy) 40%,#000)}
+html body #xs .wide:first-of-type,html body #sheet #go,html body #panel #save{background:linear-gradient(135deg,#8fe6ff,var(--cy));color:#00131f;box-shadow:0 6px 22px color-mix(in srgb,var(--cy) 40%,transparent)}
+html body #xs [data-x],html body #sheet #x,html body #panel #close{background:none;color:var(--dim);box-shadow:none}
+html body #xs .item button{min-height:40px;border-radius:12px}
+html body #xs [data-d]{box-shadow:inset 0 0 0 1px #ff3b5c66;background:#1a0508}
+html body #clear,html body #eleven{box-shadow:inset 0 0 0 1px var(--line)}

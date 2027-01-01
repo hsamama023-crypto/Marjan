@@ -86,8 +86,8 @@ object Parser {
     }
 
     fun isStop(s: String): Boolean = clean(s) in listOf(
-        "stop", "bas", "bus", "band karo", "band kro", "chup", "khamosh", "cancel", "rehne do",
-        "بس", "بند کرو", "چپ", "خاموش", "کینسل", "رہنے دو", "رک جاؤ", "ruk jao")
+        "stop", "bas", "bus", "band karo", "band kro", "chup", "khamosh", "cancel", "rehne do", "band ho jao", "khuda hafiz", "allah hafiz",
+        "بس", "بند کرو", "چپ", "خاموش", "کینسل", "رہنے دو", "بند ہو جاؤ", "خدا حافظ", "اللہ حافظ", "رک جاؤ", "ruk jao")
 
     /** bola ya likha hua phone number: "+92 300 1234567" */
     fun number(s: String): String? {
@@ -411,6 +411,10 @@ object Marjan {
     var callNames: Boolean
         get() = prefs().getBoolean("callnames", false)
         set(v) { prefs().edit().putBoolean("callnames", v).apply() }
+    /** true = do taaliyon se jaagti hai, false = "Marjan" bolne se */
+    var clapWake: Boolean
+        get() = prefs().getBoolean("clapwake", true)
+        set(v) { prefs().edit().putBoolean("clapwake", v).apply(); stopListening(); resume() }
     var wakeEnabled: Boolean
         get() = prefs().getBoolean("wake", false)
         set(v) { prefs().edit().putBoolean("wake", v).apply() }
@@ -597,6 +601,7 @@ object Marjan {
         token++
         listening = false
         main.removeCallbacks(retry)
+        Clap.stop()
         try { recognizer?.cancel() } catch (_: Exception) {}
         setMuted(false)
     }
@@ -628,6 +633,12 @@ object Marjan {
         }
         val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (mode == "wake" && audio.isMusicActive) { setState("idle"); again(4000); return }
+
+        if (mode == "wake" && clapWake) {
+            setState("idle")
+            listening = Clap.start({ n -> main.post { clapped(n) } }, { main.post { listening = false; again(2000) } })
+            if (listening) return
+        }
 
         if (mode != "wake") Music.pause()
         val mine = ++token
@@ -671,6 +682,51 @@ object Marjan {
         }
     }
 
+    /** 2 taali: jaago. 3 ya zyada: phone dhoondo */
+    private fun clapped(count: Int) {
+        if (!listening || busy || mode() != "wake") return
+        val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (audio.isMusicActive) return
+        stopListening()
+        if (count >= 3) findPhone() else startSession("")
+    }
+
+    /** zor se bolna, vibrate aur torch jhapakna, phir awaaz wapas pehle jaisi */
+    fun findPhone() {
+        stopSpeaking()
+        stopListening()
+        val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0) }
+        @Suppress("DEPRECATION")
+        runCatching { (app.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator).vibrate(longArrayOf(0, 600, 300, 600, 300, 600), -1) }
+        for (i in 0..11) main.postDelayed({ torchSet(i % 2 == 0) }, i * 400L)
+        main.postDelayed({ runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0) }; torchSet(false) }, 9000)
+        busy = true
+        phoneVoice(job, "میں یہاں ہوں! ".repeat(6)) {}
+    }
+
+    /** screen ka matan sirf phone ki awaaz me: na chat me save, na kisi server par */
+    fun readAloud(text: String) {
+        stopSpeaking()
+        stopListening()
+        busy = true
+        phoneVoice(job, text) {}
+    }
+
+    fun torchOff() { torchSet(false) }
+
+    private fun torchSet(on: Boolean) {
+        runCatching {
+            val cameras = app.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val id = torchCamera ?: cameras.cameraIdList.first {
+                cameras.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            torchCamera = id
+            cameras.setTorchMode(id, on)
+        }
+    }
+
     private fun heard(mode: String, results: List<String>) {
         listening = false
         val best = results.firstOrNull()?.trim().orEmpty()
@@ -689,7 +745,7 @@ object Marjan {
         when (error) {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 silences++
-                if (mode == "session" && silences >= 2) endSession()
+                if (mode == "session" && silences >= 3) chatter()
                 else if (mode == "chat" && silences >= 5 && !callMode) { micOn = false; resume() }
                 else again(if (mode == "wake") 250 else 400)
             }
@@ -853,11 +909,21 @@ object Marjan {
         return c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    /** Kaam poora: bol kar popup band */
+    /** lambi khamoshi: koi sawal. Video ya gaana chal raha ho to band, warna uski awaaz sunti rahegi */
+    private fun chatter() {
+        val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (audio.isMusicActive || audio.mode != AudioManager.MODE_NORMAL) return endSession()
+        silences = 0
+        pending = null
+        options(emptyList())
+        speak(Baatein.next())
+    }
+
+    /** Kaam poora: bol kar batana; popup aap ke band karne tak khula */
     private fun done(text: String, then: () -> Unit = {}) {
         pending = null
         options(emptyList())
-        speak(text) { then(); if (session) endSession() }
+        speak(text) { then() }
     }
 
     private fun ask(p: Pending, question: String, choices: List<String> = emptyList()) {
@@ -874,7 +940,7 @@ object Marjan {
         pending = null
         options(emptyList())
         if (said != null) chat(who, said)
-        speak(reply) { if (session) endSession() }
+        speak(reply)
     }
 
     /** jawab de kar gaana shuru: mic band taake gaana na ruke */
@@ -905,7 +971,7 @@ object Marjan {
             pending = null
             options(emptyList())
             micOn = false
-            done("ٹھیک ہے")
+            done("ٹھیک ہے") { if (session) endSession() }
             return
         }
         val number = Parser.number(text)
@@ -1108,6 +1174,7 @@ object Marjan {
             micOn = false
             done("${who.name} کو کال کر رہی ہوں") {
                 launch(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", who.number, null)))
+                if (session) endSession() // call ya video me mic na sune
             }
             return
         }
@@ -1154,6 +1221,7 @@ object Marjan {
             launch(Intent(Intent.ACTION_VIEW)
                 .setDataAndType(Uri.parse("content://com.android.contacts/data/$row"), mime)
                 .setPackage("com.whatsapp"))
+            if (session) endSession() // call ya video me mic na sune
         }
     }
 
@@ -1217,7 +1285,7 @@ object Marjan {
         if (list.isEmpty()) return done("کوئی نیا میسج نہیں")
         pending = null
         // "note" wali lines Gemini ko history me nahi jati
-        speak(list.joinToString("۔ "), who = "note") { if (session) endSession() }
+        speak(list.joinToString("۔ "), who = "note")
     }
 
     private fun saveHomeText(address: String) { prefs().edit().putString("home", address).apply() }
@@ -1301,6 +1369,7 @@ object Marjan {
             val url = if (query.isBlank()) "https://www.youtube.com"
                 else "https://www.youtube.com/results?search_query=" + Uri.encode(query)
             launch(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            if (session) endSession() // call ya video me mic na sune
         }
     }
 
@@ -1581,7 +1650,7 @@ class VoiceService : Service(), Ui {
         val stop = PendingIntent.getService(this, 1, Intent(this, VoiceService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         @Suppress("DEPRECATION")
         return builder.setContentTitle("Marjan")
-            .setContentText("\"Marjan\" bolo, me aa jaungi")
+            .setContentText(if (Marjan.clapWake) "Do taali bajao, me aa jaungi" else "\"Marjan\" bolo, me aa jaungi")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(open)
             .addAction(0, "Band karo", stop)

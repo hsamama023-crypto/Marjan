@@ -43,7 +43,7 @@ class Popup(private val context: Context) {
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 else WindowManager.LayoutParams.TYPE_PHONE
             windows.addView(view, WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT, (250 * context.resources.displayMetrics.density).toInt(), type,
+                WindowManager.LayoutParams.MATCH_PARENT, (300 * context.resources.displayMetrics.density).toInt(), type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT).apply { gravity = Gravity.BOTTOM })

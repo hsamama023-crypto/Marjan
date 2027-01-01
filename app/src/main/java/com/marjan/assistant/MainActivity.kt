@@ -290,6 +290,7 @@ class MainActivity : AppCompatActivity(), Ui {
             .put("groq", Marjan.groqKey.isNotEmpty())
             .put("elevenon", Marjan.elevenOn)
             .put("wake", Marjan.wakeEnabled)
+            .put("clap", Marjan.clapWake)
             .put("name", Marjan.userName)
             .put("city", Marjan.city)
             .put("overlay", Settings.canDrawOverlays(this))
@@ -383,6 +384,16 @@ class MainActivity : AppCompatActivity(), Ui {
             }
             pushSettings()
         }
+
+        @JavascriptInterface
+        fun setClap(on: Boolean) = ui {
+            Marjan.clapWake = on
+            startWakeService() // notification ka matan taaza
+            pushSettings()
+        }
+
+        @JavascriptInterface
+        fun screenPermission() = ui { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
 
         @JavascriptInterface
         fun overlayPermission() = ui { openSettingsPage(Settings.ACTION_MANAGE_OVERLAY_PERMISSION) }
