@@ -138,6 +138,24 @@ class MainActivity : AppCompatActivity(), Ui {
         } else finish()
     }
 
+    private var owner: ((Boolean) -> Unit)? = null
+    private val confirm = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        unlocking = false
+        picking = false
+        owner?.invoke(it.resultCode == RESULT_OK)
+    }
+
+    /** PIN bhool jane par phone ke apne lock se tasdeeq */
+    fun confirmOwner(then: (Boolean) -> Unit) {
+        @Suppress("DEPRECATION")
+        val screen = (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager)
+            .createConfirmDeviceCredentialIntent("Marjan PRO", "Settings ka PIN hatane ke liye") ?: return then(false)
+        owner = then
+        unlocking = true
+        picking = true
+        confirm.launch(screen)
+    }
+
     private fun checkLock() {
         if (unlocked || unlocking || !Persona.prefs(this).getBoolean("lock", false)) return
         @Suppress("DEPRECATION")
@@ -154,7 +172,7 @@ class MainActivity : AppCompatActivity(), Ui {
             // home screen widget se: app khulte hi sunna shuru
             intent.removeExtra("mic")
             greet = false
-            web.postDelayed({ Marjan.listen() }, 900)
+            web.postDelayed({ js("window.skipIntro&&skipIntro()"); Marjan.listen() }, 900)
             return
         }
         val text = intent?.getStringExtra("say") ?: return
@@ -172,7 +190,7 @@ class MainActivity : AppCompatActivity(), Ui {
         val text = toSay ?: return
         toSay = null
         greet = false
-        web.postDelayed({ Marjan.say(text) }, 600)
+        web.postDelayed({ js("window.skipIntro&&skipIntro()"); Marjan.say(text) }, 600)
     }
 
     private fun takeShare(intent: Intent?) {

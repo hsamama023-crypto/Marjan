@@ -36,6 +36,7 @@ class Pro(private val act: MainActivity) {
                 "music" -> music(action, args)
                 "maze" -> maze(action, args)
                 "extra" -> extra(action, args)
+                "pin" -> pin(action, args)
                 else -> null
             }
         }
@@ -220,6 +221,19 @@ class Pro(private val act: MainActivity) {
             Reminders.add(act, "شاباش! $min منٹ کی پڑھائی مکمل ہو گئی 🌟", System.currentTimeMillis() + min * 60000L)
         }
         "unfocus" -> Reminders.cancel(act, a.getInt("id"))
+        else -> null
+    }
+
+    private fun pin(action: String, a: JSONObject): Any? = when (action) {
+        "has" -> Pin.has(act)
+        "set" -> Pin.set(act, a.getString("pin"))
+        "check" -> Pin.check(act, a.getString("pin"))
+        "forgot" -> act.confirmOwner { ok ->
+            if (ok) {
+                Pin.set(act, "")
+                act.js("Lock.reset()")
+            } else act.js("Lock.reset(" + JSONObject.quote("Phone ka screen lock confirm nahi hua. Phone me lock laga hona chahiye.") + ")")
+        }
         else -> null
     }
 

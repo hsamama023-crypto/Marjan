@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Marjan</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#01060d;--ink:#d9f6ff;--cy:#35d6ff;--dim:#6b9cb4;--gold:#ffb347;--line:rgba(53,214,255,.35)}
 *{box-sizing:border-box}
@@ -169,8 +168,6 @@ body[data-s=listening] #eq i,body[data-s=speaking] #eq i{animation:eq .7s ease-i
 </style>
 </head>
 <body>
-<canvas id="rain" aria-hidden="true"></canvas>
-<div id="boot" aria-hidden="true">SYSTEM ONLINE<i></i></div>
 <svg id="bot" viewBox="0 0 64 64" role="img" aria-label="Marjan robot">
   <path d="M32 16V9" stroke="#d9f6ff" stroke-width="2.5"/><circle class="tip" cx="32" cy="8" r="3.5" fill="#ffb347"/>
   <rect x="7" y="28" width="6" height="14" rx="3" fill="#35d6ff"/><rect x="51" y="28" width="6" height="14" rx="3" fill="#35d6ff"/>
@@ -273,36 +270,6 @@ $('eleven').onclick=()=>{ripple($('eleven'));app&&app.setEleven(!voice)};
 $('autosend').onclick=()=>app&&app.setAutoSend(!auto);
 $('notes').onclick=()=>app&&app.notesPermission();
 $('callnames').onclick=()=>app&&app.setCallNames(!names);
-const x=$('orb').getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
-let energy=0,turn=0;
-function ring(r,w,from,len,color){x.strokeStyle=color;x.lineWidth=w;x.beginPath();x.arc(300,300,r,from,from+len);x.stroke()}
-function draw(ms=0){
-  const s=ms/1000,talk=mode==='speaking',think=mode==='thinking',hear=mode==='listening';
-  const C=talk?'255,95,210':think?'160,107,255':hear?'47,139,255':'53,214,255';
-  energy+=((hear?1:talk?.85:think?.35:.08)-energy)*.1;
-  turn+=hear?.035:think?.02:.006;
-  x.clearRect(0,0,600,600);
-  const g=x.createRadialGradient(300,300,0,300,300,290);
-  g.addColorStop(0,'rgba(200,245,255,'+(.8+energy*.2)+')');g.addColorStop(.16,'rgba('+C+',.5)');g.addColorStop(.5,'rgba(10,110,180,.12)');g.addColorStop(1,'transparent');
-  x.fillStyle=g;x.fillRect(0,0,600,600);
-  /* scanner */
-  if(x.createConicGradient){const c=x.createConicGradient(turn*2.6,300,300);c.addColorStop(0,'rgba('+C+',.35)');c.addColorStop(.18,'transparent');c.addColorStop(1,'transparent');x.fillStyle=c;x.beginPath();x.arc(300,300,215,0,7);x.fill()}
-  /* awaaz ki lakeerein */
-  for(let i=0;i<120;i++){const a=i/120*6.2832,h=8+energy*46*Math.abs(Math.sin(i*.37+s*7)*Math.cos(i*.11+s*3));
-    x.strokeStyle=i%10?'rgb('+C+')':'#ffb347';x.lineWidth=3;x.beginPath();x.moveTo(300+Math.cos(a)*138,300+Math.sin(a)*138);x.lineTo(300+Math.cos(a)*(138+h),300+Math.sin(a)*(138+h));x.stroke()}
-  ring(82+energy*14*Math.sin(s*9),5,0,6.2832,'#d9f6ff');
-  for(let i=0;i<3;i++)ring(108,14,turn*1.5+i*2.0944,1.3,'rgba('+C+',.75)');
-  x.setLineDash([3,9]);ring(198,8,-s*.35,6.2832,'rgb('+C+')');x.setLineDash([]);
-  ring(222,2,0,6.2832,'rgba('+C+',.35)');
-  ring(236,6,s*.6,1.7,'rgb('+C+')');ring(236,6,s*.6+3.14,1.1,'rgb('+C+')');
-  ring(258,3,-s*.8,.9,'#ffb347');ring(258,3,-s*.8+2.5,2,'rgba('+C+',.55)');
-  for(let i=0;i<72;i++){const a=i/72*6.2832+s*.05,r=i%6?280:272;x.strokeStyle='rgba('+C+',.55)';x.lineWidth=2;x.beginPath();x.moveTo(300+Math.cos(a)*r,300+Math.sin(a)*r);x.lineTo(300+Math.cos(a)*288,300+Math.sin(a)*288);x.stroke()}
-  if(talk){x.lineWidth=3;x.strokeStyle='rgba(160,107,255,.8)';for(let w=0;w<2;w++){x.beginPath();for(let i=0;i<=90;i++){const a=i/90*6.2832,r=172+w*18+Math.sin(a*8+s*9+w*2)*12;i?x.lineTo(300+Math.cos(a)*r,300+Math.sin(a)*r):x.moveTo(300+r,300)}x.stroke()}}
-  if(think)for(let i=0;i<8;i++){const a=s*3+i*.7854;x.fillStyle='rgba(216,190,255,'+(1-((s*8-i)%8+8)%8/9)+')';x.beginPath();x.arc(300+Math.cos(a)*170,300+Math.sin(a)*170,11,0,7);x.fill()}
-  for(let i=0;i<14;i++){const a=turn*(1+i%3)+i*2.4,r=150+i*9;x.fillStyle='rgba('+C+',.8)';x.beginPath();x.arc(300+Math.cos(a)*r,300+Math.sin(a)*r,2+i%3,0,7);x.fill()}
-  x.fillStyle='#012030';x.font="700 22px Rajdhani,monospace";x.textAlign='center';x.textBaseline='middle';x.fillText('MARJAN',300,300);
-  if(!still)requestAnimationFrame(draw);
-}
 $('orb').onclick=()=>$('talk').onclick();
 function tick(){
   const d=new Date();
@@ -312,23 +279,7 @@ function tick(){
 }
 if(navigator.getBattery)navigator.getBattery().then(b=>{const f=()=>$('rbat').textContent=Math.round(b.level*100)+'%';b.onlevelchange=f;f()});
 setInterval(tick,1000);tick();
-const rc=$('rain'),g=rc.getContext('2d');
-const dots=Array.from({length:46},()=>[Math.random(),Math.random(),Math.random()-.5,.2+Math.random()]);
-function back(ms=0){
-  if(rc.width!==innerWidth||rc.height!==innerHeight){rc.width=innerWidth;rc.height=innerHeight}
-  const W=rc.width,H=rc.height,s=ms/1000;g.clearRect(0,0,W,H);
-  g.lineWidth=1;g.strokeStyle='rgba(53,214,255,.06)';g.beginPath();
-  for(let i=0;i<W;i+=38){g.moveTo(i,0);g.lineTo(i,H)}
-  for(let i=0;i<H;i+=38){g.moveTo(0,i);g.lineTo(W,i)}
-  g.stroke();
-  const P=dots.map(([a,b,dx,v])=>[((a+s*dx/60)%1+1)%1*W,((b-s*v/60)%1+1)%1*H]);
-  P.forEach(([px,py],i)=>{g.fillStyle=i%3?'rgba(53,214,255,.6)':'rgba(160,107,255,.8)';g.fillRect(px,py,2.5,2.5);
-    for(let j=i+1;j<P.length;j++){const d=Math.hypot(px-P[j][0],py-P[j][1]);if(d<80){g.strokeStyle='rgba(120,160,255,'+(.25*(1-d/80))+')';g.beginPath();g.moveTo(px,py);g.lineTo(P[j][0],P[j][1]);g.stroke()}}});
-  for(let i=0;i<3;i++){const y=(s*(50+i*25)+i*300)%(H+200)-100,px=(i*.37+.1)*W;const gr=g.createLinearGradient(0,y,0,y+100);gr.addColorStop(0,'transparent');gr.addColorStop(1,'rgba(160,107,255,.5)');g.fillStyle=gr;g.fillRect(px,y,1.5,100)}
-  if(!still){g.fillStyle='rgba(53,214,255,.06)';g.fillRect(0,(s*90)%(H+80)-80,W,60);requestAnimationFrame(back)}
-}
-back();
-render();draw();
+render();
 </script>
 <script>
 (()=>{const sheet=$('sheet'),esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -401,5 +352,10 @@ load();app&&app.ready();
 <script src="js/maze.js"></script>
 <script src="js/extra.js"></script>
 <script src="js/bitmoji.js"></script>
+<link rel="stylesheet" href="css/noir.css">
+<script src="js/fx.js"></script>
+<script src="js/noir.js"></script>
+<script src="js/lock.js"></script>
+<script src="js/intro.js"></script>
 </body>
 </html>
