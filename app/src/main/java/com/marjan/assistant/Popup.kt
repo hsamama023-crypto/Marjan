@@ -5,13 +5,14 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
 import android.provider.Settings
+import android.view.Gravity
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.WindowManager
 import org.json.JSONObject
 
-/** Background wala popup: app ke andar wale popup ka hi design, poori screen par */
+/** Background wala popup: screen ke neeche chhoti shaffaf patti, baqi phone nazar aata aur chalta rehta hai */
 class Popup(private val context: Context) {
     private var web: WebView? = null
     private var ready = false
@@ -25,7 +26,8 @@ class Popup(private val context: Context) {
         try {
             val view = WebView(context)
             view.settings.javaScriptEnabled = true
-            view.setBackgroundColor(0xFF01040A.toInt())
+            view.setBackgroundColor(0)
+            view.isVerticalScrollBarEnabled = false
             view.addJavascriptInterface(object {
                 @JavascriptInterface
                 fun close() { view.post { Marjan.cancelSession() } }
@@ -41,9 +43,10 @@ class Popup(private val context: Context) {
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 else WindowManager.LayoutParams.TYPE_PHONE
             windows.addView(view, WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                PixelFormat.OPAQUE))
+                WindowManager.LayoutParams.MATCH_PARENT, (250 * context.resources.displayMetrics.density).toInt(), type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.BOTTOM })
             web = view
             view.loadUrl("file:///android_asset/popup.html")
         } catch (_: Exception) {}

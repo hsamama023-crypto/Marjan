@@ -391,9 +391,6 @@ document.querySelectorAll('#dock>button[data-k]').forEach(b=>b.onclick=()=>{ripp
 load();app&&app.ready();
 })();
 </script>
-<script src="js/popup.js"></script>
-<script>(()=>{const st=ui.state,ch=ui.chat,pa=ui.partial;
-ui.state=m=>{st.call(ui,m);JV.state(m)};ui.chat=(w,t)=>{ch.call(ui,w,t);JV.say(w,t)};ui.partial=t=>{pa.call(ui,t);JV.partial(t)};})()</script>
 <script src="js/core.js"></script>
 <script src="js/chat.js"></script>
 <script src="js/look.js"></script>
