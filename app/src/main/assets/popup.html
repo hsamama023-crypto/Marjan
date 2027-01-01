@@ -7,4 +7,9 @@
 body #mj.t,body #us.t{transform:none!important}
 #fxsay{display:none!important}
 #mjsay{bottom:210px!important}
+/* "Marjan" bolte hi dono kinaron se nikalte hain */
+html body #mj{animation:popL .8s cubic-bezier(.2,1.5,.4,1) both!important}
+html body #us{animation:popR .8s cubic-bezier(.2,1.5,.4,1) .15s both!important}
+@keyframes popL{from{opacity:0;transform:translate(-120%,60%) rotate(-40deg) scale(.4)}}
+@keyframes popR{from{opacity:0;transform:translate(120%,60%) rotate(40deg) scale(.4)}}
 </style></body></html>
