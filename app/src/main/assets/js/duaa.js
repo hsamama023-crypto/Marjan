@@ -35,7 +35,7 @@ const tick=k=>{const li=wake.querySelector('[data-k='+k+']');li&&li.classList.ad
 const done=()=>{if(closed)return;closed=true;setTimeout(()=>{wake.classList.add('out');setTimeout(()=>wake.remove(),700)},Math.max(0,1800-(Date.now()-born)))};
 setTimeout(()=>tick('app'),350);setTimeout(done,4500);wake.onclick=done;window.skipIntro=()=>{closed=true;wake.remove()};
 const oldSettings=ui.settings;
-ui.settings=o=>{oldSettings(o);if(o.gemini||o.groq)tick('ai');else{const li=wake.querySelector('[data-k=ai]');li&&(li.textContent='AI key nahi mili, Settings me daalein')}if(o.cloud){tick('cloud')}$('cloudbtn')&&($('cloudbtn').textContent='Cloud memory: '+(o.cloud?'ON':'OFF'));cloud=o.cloud;done()};
+ui.settings=o=>{oldSettings(o);if(o.gemini||o.groq)tick('ai');else{const li=wake.querySelector('[data-k=ai]');li&&(li.textContent='AI key nahi mili, Settings me daalein')}if(o.cloud){tick('cloud')}$('cloudbtn')&&($('cloudbtn').textContent='Cloud memory: '+(o.cloud?'ON':'OFF'));cloud=o.cloud;ui.role&&ui.role(o.hue||0);ui.namazFix&&ui.namazFix(o.namazfix||[]);done()};
 
 /* ---- mood aur agents ---- */
 const orb=$('orb'),box=orb.parentElement;
@@ -59,6 +59,7 @@ let cloud=true;
 function dashboard(){A()&&A().duaaDash()}
 ui.dash=d=>{const max=Math.max(1,...d.week.map(w=>w[1]));
   X.sheet('Dashboard','<div class="big">'+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</div>'+
+  '<small>Bond Level '+d.level+' / 100 · '+d.stage+' · '+d.days+' din saath</small><progress max="100" value="'+d.level+'" style="width:100%;height:10px;accent-color:#3fb6ff"></progress>'+
   '<div class="item"><span>'+esc(d.weather||'Mausam abhi nahi mila')+'</span></div><div class="item"><span>'+esc(d.namaz||'Namaz ke waqt abhi nahi mile')+'</span></div>'+
   '<div class="item"><span>Yaad dihani: '+d.reminders+' · Yaadein: '+d.memory.length+'</span></div>'+
   '<small>Is hafte aap ki baatein</small><div class="bars">'+d.week.map(w=>'<span style="height:'+Math.round(w[1]/max*100)+'%" title="'+w[0]+': '+w[1]+'"></span>').join('')+'</div>'+

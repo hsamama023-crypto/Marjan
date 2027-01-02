@@ -12,4 +12,4 @@ html body #mj{animation:popL .8s cubic-bezier(.2,1.5,.4,1) both!important}
 html body #us{animation:popR .8s cubic-bezier(.2,1.5,.4,1) .15s both!important}
 @keyframes popL{from{opacity:0;transform:translate(-120%,60%) rotate(-40deg) scale(.4)}}
 @keyframes popR{from{opacity:0;transform:translate(120%,60%) rotate(40deg) scale(.4)}}
-</style><script src="js/fx.js"></script><script src="js/popfx.js"></script></body></html>
+</style><script>document.head.insertAdjacentHTML("beforeend","<style>#po,.port{filter:hue-rotate("+(parseInt((location.search.match(/hue=(-?\d+)/)||[])[1])||0)+"deg)}</style>")</script><script src="js/fx.js"></script><script src="js/popfx.js"></script></body></html>

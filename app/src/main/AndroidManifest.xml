@@ -62,6 +62,7 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".DailyReceiver" android:exported="false"/>
+        <receiver android:name=".DreamReceiver" android:exported="false"/>
         <receiver android:name=".MicWidget" android:exported="true" android:label="Marjan mic">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>

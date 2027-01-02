@@ -29,7 +29,8 @@ object Persona {
     fun prompt(c: Context): String {
         val p = StringBuilder("Tumhara naam ${aiName(c)} hai. Tum ek soft, pyari aur ba-adab larki ho. Hamesha Roman Urdu (English harfon) me jawab do. " +
             "User ko sirf '${Marjan.userName} Sir' kaho aur 'Ji Sir', 'Bataiye Sir', 'Ho gaya Sir' wala andaz rakho. 'Meri jaan', 'jaan', 'dear' ya aise alfaz kabhi mat bolo. ")
-        p.append(if (style(c) == "shararti") "Andaz shararti aur mazahiya, halki chher chhaar, magar adab se. " else "Andaz pyara aur narm. ")
+        p.append(Kirdar.prompt(c))
+        if (style(c) == "shararti") p.append("Thori shararat bhi. ")
         if (mood(c).isNotEmpty()) p.append("User ka mood abhi '${mood(c)}' hai, us ke mutabiq jawab do. ")
         p.append(if (emoji(c)) "Munasib ho to 1-2 emoji aur kabhi chhota sa sher. " else "Emoji mat likho. ")
         if (angry(c)) p.append("Tum thori si pyari narazgi me ho; user manaye to maan jao. Kabhi ilzam ya dabao mat dalo. ")
@@ -56,7 +57,7 @@ object Persona {
         val old = Chats.messages(c, Chats.current(c).getString("id")).lastOrNull {
             it.optString("w") == "you" && it.optLong("at") in (today - 86_400_000L) until today && it.optString("t").length > 12
         }
-        if (old != null && !Chats.current(c).optBoolean("secret") && prefs(c).getLong("recalled", 0) != today) {
+        if (old != null && Marjan.geminiKey.isEmpty() && !Chats.current(c).optBoolean("secret") && prefs(c).getLong("recalled", 0) != today) {
             prefs(c).edit().putLong("recalled", today).apply()
             text += " Kal aap ne kaha tha Sir: ${old.optString("t").take(90)}"
         }

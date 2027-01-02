@@ -59,6 +59,20 @@ object Chats {
     fun load(c: Context): List<Pair<String, String>> =
         messages(c, current(c).getString("id")).takeLast(60).map { it.getString("w") to it.getString("t") }
 
+    /** Dream mode: fazool "you" line aur us ke foran baad wala jawab */
+    fun tidy(c: Context, useless: (String, String, Long) -> Boolean) {
+        val id = current(c).getString("id")
+        var drop = false
+        val kept = messages(c, id).filter {
+            val who = it.optString("w")
+            val mine = useless(who, it.optString("t"), it.optLong("at"))
+            val answer = drop && who == "marjan"
+            drop = mine
+            !mine && !answer
+        }
+        write(c, id, kept)
+    }
+
     fun clear(c: Context) = write(c, current(c).getString("id"), emptyList())
 
     fun create(c: Context, name: String, isSecret: Boolean, group: Boolean) {

@@ -294,6 +294,8 @@ class MainActivity : AppCompatActivity(), Ui {
             .put("wake", Marjan.wakeEnabled)
             .put("clap", Marjan.clapWake)
             .put("cloud", Sync.enabled(this))
+            .put("hue", Kirdar.current(this).hue)
+            .put("namazfix", JSONArray(Persona.prefs(this).getString("namazfix", "[]")))
             .put("name", Marjan.userName)
             .put("city", Marjan.city)
             .put("overlay", Settings.canDrawOverlays(this))
@@ -410,7 +412,8 @@ class MainActivity : AppCompatActivity(), Ui {
                 week.put(JSONArray().put(label).put(count))
             }
             val extra = Persona.prefs(this@MainActivity)
-            js("ui.dash(${JSONObject().put("weather", extra.getString("weather", "")).put("namaz", extra.getString("namaz", ""))
+            js("ui.dash(${JSONObject().put("weather", extra.getString("weather", "")).put("namaz", Kaam.namaz(this@MainActivity))
+                .put("level", Kirdar.level(this@MainActivity)).put("stage", Kirdar.stage(this@MainActivity)).put("days", Kirdar.days(this@MainActivity))
                 .put("tasks", JSONArray(Marjan.items("tasks"))).put("memory", JSONArray(Marjan.items("memory")))
                 .put("reminders", Reminders.count(this@MainActivity)).put("week", week)})")
         }
@@ -434,6 +437,32 @@ class MainActivity : AppCompatActivity(), Ui {
 
         @JavascriptInterface
         fun duaaForget() = ui { Handoff.stop(); Sync.forget(this@MainActivity) }
+
+        @JavascriptInterface
+        fun memoryList() = ui { js("ui.memories(${JSONArray(Marjan.items("memory"))},${Kirdar.level(this@MainActivity)})") }
+
+        @JavascriptInterface
+        fun memoryDel(index: Int) = ui { Marjan.removeItem("memory", index); memoryList() }
+
+        @JavascriptInterface
+        fun roleList() = ui {
+            val list = JSONArray()
+            Kirdar.roles.forEach { (id, r) -> list.put(JSONObject().put("id", id).put("name", r.name).put("hue", r.hue)) }
+            js("ui.roles($list,${q(Kirdar.id(this@MainActivity))})")
+        }
+
+        @JavascriptInterface
+        fun roleSet(id: String) = ui {
+            Kirdar.set(this@MainActivity, id)
+            pushSettings()
+            Marjan.say(Kirdar.current(this@MainActivity).hello)
+        }
+
+        @JavascriptInterface
+        fun namazSet(json: String) = ui {
+            Persona.prefs(this@MainActivity).edit().putString("namazfix", JSONArray(json).toString()).apply()
+            toast("Namaz ke waqt save ho gaye")
+        }
 
         @JavascriptInterface
         fun screenPermission() = ui { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }

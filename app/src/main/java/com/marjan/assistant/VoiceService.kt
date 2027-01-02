@@ -379,10 +379,11 @@ object Marjan {
         Chats.dropSecret(app)
         history.addAll(Chats.load(app))
         Handoff.start(app)
+        Dream.schedule(app)
         tts = TextToSpeech(app) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("ur", "PK")
-                tts?.setPitch(1.2f)
+                tts?.setPitch(Kirdar.current(app).pitch)
             }
         }
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -444,6 +445,7 @@ object Marjan {
         appUi?.onChat(who, text)
         popupUi?.onChat(who, text)
         Laptop.push(app, who, text)
+        if (who == "you") Kirdar.talked(app)
         if ((who == "you" || who == "marjan") && !Chats.current(app).optBoolean("secret")) Sync.add(app, "message", text, who)
     }
 
@@ -844,7 +846,8 @@ object Marjan {
     private fun phoneVoice(id: Int, text: String, then: () -> Unit) {
         setState("speaking")
         ttsDone = { finish(id, then) }
-        tts?.setSpeechRate(Media.speed(app))
+        tts?.setPitch(Kirdar.current(app).pitch)
+        tts?.setSpeechRate(Media.speed(app) * Kirdar.current(app).speed)
         val ok = tts?.speak(Persona.forSpeech(text), TextToSpeech.QUEUE_FLUSH, null, "m$id") == TextToSpeech.SUCCESS
         // awaaz na ho ya callback na aaye to bhi atke nahi
         main.postDelayed({ finish(id, then) }, if (ok) 4000L + text.length * 130L else 1200L)
@@ -872,8 +875,11 @@ object Marjan {
 
     /** Welcome, phir mic khud on taake baat cheet shuru ho */
     fun greet() {
-        speak(Persona.greeting(app, userName)) {
-            if (appVisible) { micOn = true; silences = 0 }
+        val listen = { if (appVisible) { micOn = true; silences = 0 } }
+        speak(Persona.greeting(app, userName) + Dream.news(app)) {
+            listen()
+            // raat ko dream na ho saka ho to ab
+            Dream.run(app) { val news = Dream.news(app); if (news.isNotEmpty()) speak(news) { listen() } }
         }
     }
 
@@ -890,6 +896,21 @@ object Marjan {
 
     /** app ke neeche wale agent chips ko chamkane ke liye */
     var agent: ((String) -> Unit)? = null
+
+    /** Dream mode ki chuni hui baat memory me */
+    fun keep(text: String) {
+        if (text.isBlank() || items("memory").any { it.startsWith(text) }) return
+        saveItems("memory", items("memory") + "$text (${today()})")
+        Sync.add(app, "memory", text)
+        agent?.invoke("memory")
+    }
+
+    /** fazool lines aur un ke jawab chat se nikalna */
+    fun tidy(useless: (String, String, Long) -> Boolean) {
+        Chats.tidy(app, useless)
+        history.clear()
+        history.addAll(Chats.load(app))
+    }
 
     fun remind(text: String) {
         if (!inCall) speak("$userName Sir, aap ka kaam yaad hai na Sir. $text")

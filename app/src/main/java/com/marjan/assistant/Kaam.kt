@@ -54,11 +54,20 @@ object Kaam {
         }
     }
 
+    /** Settings me apne waqt diye hon to wahi, warna internet wale */
+    fun namaz(c: Context): String {
+        val p = Persona.prefs(c)
+        val mine = org.json.JSONArray(p.getString("namazfix", "[]"))
+        val names = listOf("فجر", "ظہر", "عصر", "مغرب", "عشاء")
+        val list = names.indices.filter { mine.optString(it).isNotEmpty() }.joinToString("، ") { "${names[it]} ${mine.optString(it)}" }
+        return if (list.isEmpty()) p.getString("namaz", "").orEmpty() else "نماز: $list۔"
+    }
+
     fun report(c: Context): String {
         val p = Persona.prefs(c)
         val tasks = Marjan.items("tasks")
         val notes = Persona.list(c, "notes").size
-        return "صبح بخیر ${Marjan.userName} Sir! " + p.getString("weather", "") + " " + p.getString("namaz", "") +
+        return "صبح بخیر ${Marjan.userName} Sir! " + p.getString("weather", "") + " " + namaz(c) +
             " آپ کی ${Reminders.count(c)} یاد دہانیاں، ${tasks.size} کام اور $notes نوٹس ہیں۔" +
             (if (tasks.isEmpty()) "" else " آخری کام: ${tasks.last()}")
     }

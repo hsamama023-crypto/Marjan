@@ -48,7 +48,7 @@ class Popup(private val context: Context) {
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT).apply { gravity = Gravity.BOTTOM })
             web = view
-            view.loadUrl("file:///android_asset/popup.html")
+            view.loadUrl("file:///android_asset/popup.html?hue=" + Kirdar.current(view.context).hue)
         } catch (_: Exception) {}
     }
 
