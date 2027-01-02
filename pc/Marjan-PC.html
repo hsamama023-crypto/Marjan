@@ -24,6 +24,7 @@ section{min-width:0}.card{border:1px solid var(--line);border-radius:18px;paddin
 #radar{position:fixed;inset:0;z-index:55;background:#02060c;display:flex;flex-direction:column}
 #radar header span{flex:1;font-size:12px;color:var(--dim)}#radar [data-map]{flex:1}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.pw{position:relative;width:min(420px,100%)}.pw #orb{width:100%}.pw .pari{position:absolute;left:50%;top:50%;translate:-50% -50%;width:58%;margin:0;cursor:pointer;filter:hue-rotate(125deg)}#orb{filter:hue-rotate(125deg)}
 </style></head><body>
 <div class="over" id="setup"><form class="box" autocomplete="off">
   <b>Marjan se jodein</b><small>Phone app me Pari G wale hisse me "PC se jodein" dabayein aur 8 hindson ka code yahan likhein.</small>
@@ -43,7 +44,7 @@ section{min-width:0}.card{border:1px solid var(--line);border-radius:18px;paddin
  </section>
  <section class="center">
   <span class="pill" id="mood">Mood: abhi andaza nahi</span>
-  <canvas id="orb" width="600" height="600"></canvas>
+  <div class="pw"><canvas id="orb" width="600" height="600"></canvas></div>
   <span class="pill" id="status">Bataiye Sir</span>
   <div class="agents"><span data-a="research">Research Agent</span><span data-a="memory">Memory Agent</span><span data-a="task">Task Agent</span></div>
  </section>
@@ -95,6 +96,63 @@ function streaks(g,x,y,reach,t,alpha){
 return{arc,glow,reactor,plasma,streaks};
 })();
 </script>
+<script>/* Pari: bolne wala chehra. Sona, jaagna, sunna, sochna, bolna, palkein jhapakna. */
+(()=>{
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+document.head.insertAdjacentHTML('beforeend',`<style>
+.pari{display:block;border:0;padding:0;background:none;animation:none!important;aspect-ratio:1}
+.pari svg{width:100%;height:100%;overflow:visible;display:block}
+.pari .body{transform-origin:100px 100px;animation:pfloat 3.6s ease-in-out infinite}
+.pari .wl,.pari .wr{transform-origin:100px 105px;animation:pflap 2.4s ease-in-out infinite}
+.pari .wr{animation-name:pflapr}
+.pari .eye{transform-origin:center;transform-box:fill-box;transition:transform .12s}
+.pari .shut,.pari .zz{display:none}
+.pari.sleep .eye{display:none}.pari.sleep .shut,.pari.sleep .zz{display:inline}
+.pari.sleep .body{filter:saturate(.35) brightness(.6);animation-duration:6s}
+.pari .zz{animation:pz 2.4s ease-in-out infinite}
+.pari.blink .eye{transform:scaleY(.08)}
+.pari.listening .eye{transform:scale(1.14)}
+.pari.thinking .eyes{transform:translate(6px,-7px)}
+.pari.speaking .wl,.pari.speaking .wr{animation-duration:.8s}
+@keyframes pfloat{50%{transform:translateY(-6px)}}
+@keyframes pflap{50%{transform:rotate(9deg) scaleX(.9)}}
+@keyframes pflapr{50%{transform:rotate(-9deg) scaleX(.9)}}
+@keyframes pz{50%{opacity:.3;transform:translateY(-8px)}}
+@media(prefers-reduced-motion:reduce){.pari *{animation:none!important}}
+</style>`);
+let n=0;
+function make(tag){
+  const el=document.createElement(tag||'div'),id='pg'+(++n);el.className='pari';
+  el.innerHTML='<svg viewBox="0 0 200 200" aria-hidden="true"><defs>'+
+   '<radialGradient id="'+id+'" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#bdeaff"/><stop offset="1" stop-color="#2f9fe8"/></radialGradient></defs>'+
+   '<g class="body">'+
+   '<path class="wl" d="M48 104C6 50-14 96 14 112c-26 10-6 44 36 14z" fill="#9fdcff" opacity=".55"/>'+
+   '<path class="wr" d="M152 104c42-54 62-8 34 8 26 10 6 44-36 14z" fill="#9fdcff" opacity=".55"/>'+
+   '<circle cx="100" cy="106" r="62" fill="url(#'+id+')"/>'+
+   '<ellipse cx="80" cy="66" rx="19" ry="9" fill="#fff" opacity=".75" transform="rotate(-24 80 66)"/>'+
+   '<path d="M100 20l4 11 11 4-11 4-4 11-4-11-11-4 11-4z" fill="#eaf9ff"/>'+
+   '<g class="eyes">'+[76,124].map(x=>'<g class="eye"><ellipse cx="'+x+'" cy="102" rx="9.5" ry="13" fill="#062340"/><circle cx="'+(x+3)+'" cy="97" r="3.8" fill="#fff"/><circle cx="'+(x-3)+'" cy="108" r="1.8" fill="#fff"/></g>').join('')+
+   '<path class="shut" d="M66 103q10 9 20 0M114 103q10 9 20 0" fill="none" stroke="#062340" stroke-width="4" stroke-linecap="round"/></g>'+
+   '<ellipse cx="62" cy="124" rx="10" ry="5.5" fill="#1670d8" opacity=".35"/><ellipse cx="138" cy="124" rx="10" ry="5.5" fill="#1670d8" opacity=".35"/>'+
+   '<path class="mouth" fill="#062340" stroke="#062340" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>'+
+   '<text class="zz" x="160" y="52" font-size="26" font-weight="700" fill="#cfeeff">z</text></g></svg>';
+  const mouth=el.querySelector('.mouth');
+  /* w=chauraai, o=kitna khula */
+  const shape=(w,o)=>mouth.setAttribute('d','M'+(100-w)+' 128Q100 '+(136+o*.4)+' '+(100+w)+' 128'+(o?'Q100 '+(132+o*1.9)+' '+(100-w)+' 128Z':''));
+  let state='',talk,rest;
+  el.state=s=>{
+    if(s===state)return;state=s;clearInterval(talk);clearTimeout(rest);
+    el.classList.remove('sleep','listening','speaking','thinking');if(s!=='idle')el.classList.add(s);
+    if(s==='speaking'&&!still)talk=setInterval(()=>shape(8+Math.random()*7,Math.random()*11),110);
+    else shape(s==='sleep'?5:s==='thinking'?6:13,s==='listening'?3:s==='speaking'?6:0);
+    if(s==='idle')rest=setTimeout(()=>el.state('sleep'),45000);
+  };
+  if(!still)(function blink(){setTimeout(()=>{el.classList.add('blink');setTimeout(()=>el.classList.remove('blink'),140);blink()},2200+Math.random()*3500)})();
+  el.state('idle');return el;
+}
+window.Pari={make};
+})();
+</script>
 <script>/* Radar: duniya ke naqshe par taaza zalzale (USGS) aur qudrati waqiat (NASA EONET). Data asli hai, banaya hua nahi. */
 window.Radar=(()=>{
 const CDN='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
@@ -136,7 +194,7 @@ function banner(t){$('banner').textContent=t;$('banner').hidden=!t;clearTimeout(
 const line=(who,t)=>{const d=document.createElement('div');d.className=who;d.textContent=t;$('list').append(d);$('list').scrollTop=1e6};
 const rows=(id,list,empty)=>$(id).replaceChildren(...(list.length?list:[empty]).map(t=>Object.assign(document.createElement('p'),{textContent:t})));
 const agent=n=>{const s=document.querySelector('[data-a='+n+']');s.classList.add('on');clearTimeout(s.t);s.t=setTimeout(()=>s.classList.remove('on'),4000)};
-function setState(s,label){state=s;$('status').textContent=label||{idle:'Bataiye Sir',listening:'Sun rahi hoon Sir...',thinking:'Soch rahi hoon...',speaking:'Bol rahi hoon...'}[s]}
+function setState(s,label){state=s;window.pariFace&&pariFace.state(s);$('status').textContent=label||{idle:'Bataiye Sir',listening:'Sun rahi hoon Sir...',thinking:'Soch rahi hoon...',speaking:'Bol rahi hoon...'}[s]}
 
 /* ---- awaaz ---- */
 function voice(){const v=speechSynthesis.getVoices();return v.find(x=>/ur[-_]PK/i.test(x.lang)&&/female|uzma|gul/i.test(x.name))||v.find(x=>/^ur/i.test(x.lang))||v.find(x=>/hi[-_]IN/i.test(x.lang))||v.find(x=>/female|zira|aria|jenny/i.test(x.name))}
@@ -235,6 +293,7 @@ $('mic').onclick=()=>{if(!SR){banner('Is browser me mic wali pehchan nahi. Chrom
 $('tomobile').onclick=toMobile;$('radarbtn').onclick=()=>Radar.open();
 $('unpair').onclick=()=>{store.del('mj_secret');store.del('mj_gkey');secret='';location.reload()};
 const g=$('orb').getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const pari=window.pariFace=Pari.make('button');pari.setAttribute('aria-label','Mic chalu ya band karein');pari.onclick=()=>$('mic').click();document.querySelector('.pw').append(pari);
 (function draw(now){const t=(now||0)/1000,busy=state==='thinking'||state==='speaking';g.clearRect(0,0,600,600);
   if(busy)FX.plasma(g,300,300,150,t,.6);else FX.reactor(g,300,300,170,still?0:t*.6,state==='listening'?1:.2);if(!still)requestAnimationFrame(draw)})();
 if(secret&&gkey)boot();
