@@ -10,7 +10,7 @@ const s=document.getElementById('js');
 let timer;
 function text(t){clearTimeout(timer);s.textContent=t;s.scrollTop=0}
 /* lamba jawab ek ek jumla */
-function answer(t){const parts=(t.match(/[^.!?۔؟\n]+[.!?۔؟]*/g)||[t]).map(p=>p.trim()).filter(Boolean);let i=0;
+function answer(t){const parts=(t.split(/(?<=[.!?۔؟])\s+|\n+/)).map(p=>p.trim()).filter(Boolean);let i=0;
   (function next(){if(!parts.length)return;text(parts[i]);const wait=Math.max(1800,parts[i].length*70);if(++i<parts.length)timer=setTimeout(next,wait)})()}
 window.JV={
   state(m){if(m==='listening')text('')},

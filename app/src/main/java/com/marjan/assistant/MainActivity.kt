@@ -393,6 +393,9 @@ class MainActivity : AppCompatActivity(), Ui {
         }
 
         @JavascriptInterface
+        fun laptop() = ui { Laptop.start(this@MainActivity) }
+
+        @JavascriptInterface
         fun screenPermission() = ui { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
 
         @JavascriptInterface

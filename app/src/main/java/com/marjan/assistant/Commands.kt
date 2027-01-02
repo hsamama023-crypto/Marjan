@@ -37,6 +37,6 @@ object Commands {
         if (any("good night", "گڈ نائٹ", "شب بخیر", "shab bakhair")) {
             Marjan.answer(said, "شب بخیر ${Marjan.userName}! موبائل رکھ کر آرام سے سو جاؤ۔ 🌙"); return true
         }
-        return Routines.command(c, said, t) || Kaam.command(c, said, t) || Extra.command(c, said, t)
+        return Laptop.command(c, said, t) || Routines.command(c, said, t) || Kaam.command(c, said, t) || Extra.command(c, said, t)
     }
 }

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ur"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Marjan laptop</title>
+<style>
+:root{--cy:#3fb6ff;--ink:#e6f7ff;--dim:#7d9bb0;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:radial-gradient(circle at 30% 50%,#0a2038,#000 65%);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+[hidden]{display:none!important}
+main{height:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:32px;padding:20px}
+#orb{width:min(420px,80vw,60vh);aspect-ratio:1;-webkit-mask:radial-gradient(closest-side,#000 72%,transparent);mask:radial-gradient(closest-side,#000 72%,transparent)}
+.box{width:min(520px,100%);display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:32px;font-weight:300}
+p{margin:0;color:var(--dim)}
+input,button{font:inherit;color:var(--ink);background:#04121f;border:1px solid #1d4a6b;border-radius:14px;padding:12px 16px}
+button{cursor:pointer;border-color:var(--cy)}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#otp{font-size:34px;letter-spacing:.4em;text-align:center}
+#list{height:min(52vh,460px);overflow:auto;display:flex;flex-direction:column;gap:8px;border:1px solid #1d4a6b;border-radius:18px;padding:12px;background:#02090f}
+#list div{max-width:85%;padding:8px 14px;border-radius:16px;background:#0a2238;unicode-bidi:plaintext;white-space:pre-wrap;overflow-wrap:anywhere}
+#list div.you{align-self:flex-end;background:#12466b}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+#text{flex:1;min-width:0}
+</style></head>
+<body><main>
+<canvas id="orb" width="600" height="600"></canvas>
+<form class="box" id="pair" autocomplete="off">
+  <h1>Marjan se jodein</h1>
+  <p>Phone par kahein "laptop me move karo", phir wahan dikhne wala 6 hindson ka code yahan likhein.</p>
+  <input id="otp" inputmode="numeric" maxlength="6" aria-label="OTP code" autofocus>
+  <button>Jodein</button>
+  <p id="error" role="alert"></p>
+</form>
+<section class="box" id="chat" hidden>
+  <h1>Marjan laptop par hai</h1>
+  <p id="status"></p>
+  <div id="list" aria-live="polite"></div>
+  <form class="row" id="send"><input id="text" placeholder="Yahan likhein, masalan: Ali ko call karo" aria-label="Paighaam"><button>Bhejein</button></form>
+  <div class="row"><button type="button" id="voice">Awaaz: ON</button><button type="button" id="bye">Wapas phone par</button></div>
+  <p>Call, SMS aur WhatsApp ke kaam aap ke phone par hi hote hain.</p>
+</section>
+</main>
+<script src="fx.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let token='',since=0,voice=true,state='idle',first=true,lost=0;
+try{token=sessionStorage.getItem('mt')||''}catch(e){}
+async function api(path,body){
+  const r=await fetch(path,{method:body?'POST':'GET',headers:token?{'X-Token':token}:{},body:body?JSON.stringify(body):undefined});
+  if(!r.ok)throw r.status;return r.json()}
+function show(on){$('chat').hidden=!on;$('pair').hidden=on;if(on)$('text').focus()}
+function leave(msg){token='';since=0;first=true;try{sessionStorage.removeItem('mt')}catch(e){}$('list').textContent='';show(false);$('error').textContent=msg}
+$('pair').onsubmit=async e=>{e.preventDefault();$('error').textContent='';
+  try{token='';token=(await api('/pair',{otp:$('otp').value.trim()})).token;$('otp').value='';try{sessionStorage.setItem('mt',token)}catch(e){}show(true);poll()}
+  catch(s){$('error').textContent=s===401?'Code ghalat ya purana hai. Phone par dobara "laptop me move karo" kahein.':'Phone tak nahi pahunch sake. Dono ek hi Wi-Fi par hon.'}};
+function speak(t){if(!voice||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t);u.lang='ur-PK';speechSynthesis.speak(u)}
+let timer;
+async function poll(){clearTimeout(timer);if(!token)return;
+  try{const o=await api('/chat?since='+since);lost=0;state=o.state;
+    for(const m of o.messages){since=m.n;const d=document.createElement('div');d.className=m.w;d.textContent=m.t;$('list').append(d);$('list').scrollTop=1e6;if(m.w==='marjan'&&!first)speak(m.t)}
+    first=false;$('status').textContent=state==='thinking'?'Soch rahi hun...':'Juri hui hai'}
+  catch(s){if(s===401)return leave('Connection khatam ho gaya. Naya code lein.');if(++lost>3)$('status').textContent='Phone se rabta toot gaya, dobara koshish ho rahi hai...'}
+  timer=setTimeout(poll,1200)}
+$('send').onsubmit=async e=>{e.preventDefault();const t=$('text').value.trim();if(!t)return;$('text').value='';try{await api('/send',{text:t});poll()}catch(s){$('text').value=t}};
+$('voice').onclick=()=>{voice=!voice;if(!voice)speechSynthesis.cancel();$('voice').textContent='Awaaz: '+(voice?'ON':'OFF')};
+$('bye').onclick=async()=>{try{await api('/bye',{})}catch(e){}leave('Marjan wapas phone par hai.')};
+if(token){show(true);poll()}
+const g=$('orb').getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+(function draw(now){const t=(now||0)/1000,busy=state==='thinking'||state==='speaking';g.clearRect(0,0,600,600);
+  if(busy)FX.plasma(g,300,300,150,t,.5);else FX.reactor(g,300,300,170,still?0:t*.6,.25+.15*Math.sin(t*2));
+  if(!still)requestAnimationFrame(draw)})();
+</script>
+</body></html>

@@ -442,6 +442,7 @@ object Marjan {
         while (history.size > 60) history.removeAt(0)
         appUi?.onChat(who, text)
         popupUi?.onChat(who, text)
+        Laptop.push(app, who, text)
     }
 
     private fun setState(s: String) {
@@ -479,6 +480,7 @@ object Marjan {
     }
 
     fun listen() {
+        Laptop.remote = false
         stopSpeaking()
         micOn = true
         silences = 0
@@ -487,6 +489,7 @@ object Marjan {
     }
 
     fun toggleMic() {
+        Laptop.remote = false
         if (micOn && !busy) {
             micOn = false
             stopListening()
@@ -517,6 +520,7 @@ object Marjan {
     }
 
     private fun startSession(command: String) {
+        Laptop.remote = false
         session = true
         silences = 0
         popupUi?.onSession(true)
@@ -792,6 +796,8 @@ object Marjan {
         busy = true
         val id = job
         chat(who, text)
+        // baat laptop se ho rahi hai: phone chup, jawab wahan
+        if (Laptop.remote && Laptop.connected() && who != "note") { main.post { finish(id, then) }; return }
         val key = elevenKey
         if (!elevenOn || key.isEmpty() || !online()) { phoneVoice(id, text, then); return }
         setState("thinking")

@@ -226,6 +226,7 @@ body[data-s=listening] #eq i,body[data-s=speaking] #eq i{animation:eq .7s ease-i
   <button id="notes">Messages sunane ki ijazat</button>
   <button id="callnames">Call par naam: OFF</button>
   <button id="screen">Screen parhne ki ijazat</button>
+  <button id="laptop">Laptop me move karein</button>
   <small>"Khud send" se WhatsApp account par risk ho sakta hai.</small><br>
   <small>Popup ON ho to mic background me chalta rehta hai aur battery zyada lagti hai.</small>
   <button id="close">Wapas</button>
@@ -269,6 +270,7 @@ $('clearkeys').onclick=()=>{if(confirm('Sab keys mitayein?'))app&&app.clearKeys(
 $('test').onclick=()=>app&&app.testVoice();
 $('wake').onclick=()=>app&&app.setWake(!wake);
 $('wakeby').onclick=()=>app&&app.setClap(!clap);
+$('laptop').onclick=()=>{$('panel').hidden=true;app&&app.laptop()};
 $('screen').onclick=()=>app&&app.screenPermission();
 $('overlay').onclick=()=>app&&app.overlayPermission();
 $('battery').onclick=()=>app&&app.batteryPermission();
