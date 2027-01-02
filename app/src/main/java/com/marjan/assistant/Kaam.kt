@@ -58,7 +58,7 @@ object Kaam {
         val p = Persona.prefs(c)
         val tasks = Marjan.items("tasks")
         val notes = Persona.list(c, "notes").size
-        return "صبح بخیر ${Marjan.userName}! " + p.getString("weather", "") + " " + p.getString("namaz", "") +
+        return "صبح بخیر ${Marjan.userName} Sir! " + p.getString("weather", "") + " " + p.getString("namaz", "") +
             " آپ کی ${Reminders.count(c)} یاد دہانیاں، ${tasks.size} کام اور $notes نوٹس ہیں۔" +
             (if (tasks.isEmpty()) "" else " آخری کام: ${tasks.last()}")
     }

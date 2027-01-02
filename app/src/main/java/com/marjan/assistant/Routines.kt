@@ -24,7 +24,7 @@ object Routines {
         if (any("raat ho gayi", "raat ho gai", "sone laga hoon", "sone laga hun", "رات ہو گئی", "سونے لگا ہوں")) {
             Marjan.torchOff()
             Music.stop()
-            Marjan.play(said, "شب بخیر ${Marjan.userName}! آپ کی ${Reminders.count(c)} یاد دہانیاں باقی ہیں۔ ٹارچ اور گانا بند ہے۔") {}
+            Marjan.play(said, "شب بخیر ${Marjan.userName} Sir! آپ کی ${Reminders.count(c)} یاد دہانیاں باقی ہیں۔ ٹارچ اور گانا بند ہے۔") {}
             return true
         }
         if (any("ye parho", "yeh parho", "isko parho", "screen parho", "screen parh kar sunao", "ye parh kar sunao",

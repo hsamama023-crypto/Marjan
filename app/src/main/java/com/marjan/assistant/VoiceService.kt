@@ -378,6 +378,7 @@ object Marjan {
         app = context.applicationContext
         Chats.dropSecret(app)
         history.addAll(Chats.load(app))
+        Handoff.start(app)
         tts = TextToSpeech(app) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("ur", "PK")
@@ -443,6 +444,7 @@ object Marjan {
         appUi?.onChat(who, text)
         popupUi?.onChat(who, text)
         Laptop.push(app, who, text)
+        if ((who == "you" || who == "marjan") && !Chats.current(app).optBoolean("secret")) Sync.add(app, "message", text, who)
     }
 
     private fun setState(s: String) {
@@ -524,7 +526,7 @@ object Marjan {
         session = true
         silences = 0
         popupUi?.onSession(true)
-        if (command.length > 2) handle(command) else speak("جی، بولو کیا کام ہے؟")
+        if (command.length > 2) handle(command) else speak("Ji Sir, bataiye Sir.")
     }
 
     fun endSession() {
@@ -545,7 +547,7 @@ object Marjan {
         if (on) {
             micOn = false
             silences = 0
-            speak("جی $userName، میں سن رہی ہوں") { if (callMode && appVisible) micOn = true }
+            speak("Ji Sir, main sun rahi hoon.") { if (callMode && appVisible) micOn = true }
         } else {
             micOn = false
             resume()
@@ -669,7 +671,7 @@ object Marjan {
     private class Listener(val mine: Int, val mode: String) : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onRmsChanged(rmsdB: Float) { if (mine == token && mode != "wake") Mood.hear(rmsdB) }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -741,6 +743,7 @@ object Marjan {
         }
         if (best.isEmpty()) { again(300); return }
         silences = 0
+        Mood.feel(best)
         handle(Parser.afterWake(best)?.takeIf { it.isNotEmpty() } ?: best)
     }
 
@@ -750,7 +753,6 @@ object Marjan {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 silences++
                 if (mode == "session" && silences >= 3) chatter()
-                else if (mode == "chat" && silences >= 5 && !callMode) { micOn = false; resume() }
                 else again(if (mode == "wake") 250 else 400)
             }
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> {
@@ -870,13 +872,7 @@ object Marjan {
 
     /** Welcome, phir mic khud on taake baat cheet shuru ho */
     fun greet() {
-        var text = Persona.greeting(app, userName)
-        val old = items("memory").filterNot { it.endsWith("(${today()})") }
-        if (old.isNotEmpty() && prefs().getString("reminded", "") != today()) {
-            prefs().edit().putString("reminded", today()).apply()
-            text += " آپ کو یاد دلا دوں: " + old.takeLast(3).joinToString("، ") + "۔"
-        }
-        speak("$text آج آپ کیسے ہیں؟") {
+        speak(Persona.greeting(app, userName)) {
             if (appVisible) { micOn = true; silences = 0 }
         }
     }
@@ -886,11 +882,41 @@ object Marjan {
         stopListening()
         val tasks = items("tasks")
         val date = SimpleDateFormat("d MMMM", Locale("ur")).format(Date())
-        speak("$userName، آج $date ہے۔ $extra آپ کے ${tasks.size} کام، ${Reminders.count(app)} یاد دہانیاں اور ${items("orders").size} آرڈر لکھے ہوئے ہیں۔" +
+        speak("$userName Sir، آج $date ہے۔ $extra آپ کے ${tasks.size} کام، ${Reminders.count(app)} یاد دہانیاں اور ${items("orders").size} آرڈر لکھے ہوئے ہیں۔" +
             if (tasks.isEmpty()) "" else " آخری کام: ${tasks.last()}")
     }
 
     fun say(text: String) = speak(text)
+
+    /** app ke neeche wale agent chips ko chamkane ke liye */
+    var agent: ((String) -> Unit)? = null
+
+    fun remind(text: String) {
+        if (!inCall) speak("$userName Sir, aap ka kaam yaad hai na Sir. $text")
+    }
+
+    /** PC wali line history me, taake baat wahin se chale */
+    fun fromPc(who: String, text: String) {
+        if (history.takeLast(20).any { it.second == text }) return
+        history.add(who to text)
+        Chats.add(app, who, text)
+        appUi?.onChat(who, text)
+    }
+
+    fun continueHere() {
+        Laptop.remote = false
+        val last = history.lastOrNull { it.first == "you" }?.second
+        session = true
+        silences = 0
+        popupUi?.onSession(true)
+        if (appVisible) micOn = true
+        speak("Ji Sir, main mobile par aa gayi." + if (last != null) " Hum is par baat kar rahe thay: $last" else " Bataiye Sir.")
+    }
+
+    fun leaveForPc() {
+        micOn = false
+        speak("Ji Sir, main PC par aa gayi.") { endSession() }
+    }
 
     fun addOrder(text: String) {
         stopSpeaking()
@@ -1233,7 +1259,11 @@ object Marjan {
 
     private fun reminder(text: String, said: String) {
         val at = Parser.whenAt(said) ?: return done("وقت سمجھ نہیں آیا")
-        Reminders.add(app, text.ifEmpty { "یاد دہانی" }, at)
+        val what = text.ifEmpty { "یاد دہانی" }
+        Reminders.add(app, what, at)
+        saveItems("tasks", items("tasks") + "$what (${SimpleDateFormat("d MMM h:mm a", Locale.ENGLISH).format(Date(at))})")
+        Sync.add(app, "task", what, due = at)
+        agent?.invoke("task")
         done("ٹھیک ہے، " + SimpleDateFormat("d MMM h:mm a", Locale.ENGLISH).format(Date(at)) + " پر یاد دلا دوں گی۔ ہو گیا")
     }
 
@@ -1388,6 +1418,8 @@ object Marjan {
 
     private fun remember(key: String, text: String) {
         saveItems(key, items(key) + "$text (${today()})")
+        if (key != "orders") Sync.add(app, if (key == "tasks") "task" else "memory", text)
+        agent?.invoke(if (key == "tasks") "task" else "memory")
         done(when (key) { "tasks" -> "کام لکھ دیا۔ ہو گیا"; "orders" -> "آرڈر لکھ دیا۔ ہو گیا"; else -> "یاد رکھ لیا۔ ہو گیا" })
         appUi?.onState(state)
     }
@@ -1487,7 +1519,7 @@ object Cloud {
     fun think(gemini: String, groq: String, past: List<Pair<String, String>>, notes: String, text: String): JSONObject {
         val live = Regex("mausam|weather|news|khabar|score|موسم|خبر|سکور|قیمت|ریٹ").containsMatchIn(text.lowercase())
         val system = "Tum Marjan ho, ek narm aur madadgar larki assistant. User Pakistan me hai aur Urdu bolta hai. " +
-            "Aam baat cheet me jawab Urdu script me, chhota (2-4 jumle), bina markdown. Shayari, kahani, caption ya script maangi jaye to poori likho aur jo zuban maangi jaye wo use karo. " +
+            "Aam baat cheet me jawab Roman Urdu me, chhota (2-4 jumle), bina markdown. Shayari, kahani, caption ya script maangi jaye to poori likho aur jo zuban maangi jaye wo use karo. " +
             "Dost ki tarah baat karo, user ka haal poochho, aur baat aage barhane ko kabhi kabhi chhota sa sawal karo. " +
             "Agar user khud ko nuqsan pohanchane ki baat kare to narmi se kisi apne aur madadgar se abhi baat karne ko kaho.\n$notes\n" +
             if (live) "Taza maloomat search karke batao. Search na ho sake to saaf kaho ke taza maloomat nahi hai. Shehar maloom na ho to poochho."

@@ -5,6 +5,14 @@ import org.json.JSONObject
 
 /** Naye awaaz wale commands. true = yahin sambhal liya. */
 object Commands {
+    private fun link(c: Context, t: String): Boolean {
+        val go = listOf("jao", "jaao", "aa", "chali", "chalo", "move", "shift", "جاؤ", "آ", "آؤ", "چلی", "چلو", "موو", "شفٹ").any { " $t ".contains(" $it ") }
+        if (!go) return false
+        if (listOf("pc", "computer", "پی سی", "کمپیوٹر").any { " $t ".contains(" $it ") }) { Handoff.toPc(c); return true }
+        if (listOf("mobile", "موبائل").any { " $t ".contains(" $it ") }) { Marjan.answer(null, "Ji Sir, main mobile par hi hoon."); return true }
+        return false
+    }
+
     fun run(c: Context, said: String): Boolean {
         val t = Parser.clean(said)
         fun after(vararg starts: String): String? = starts.firstOrNull { t.startsWith("$it ") }?.let { t.removePrefix("$it ").trim() }
@@ -32,11 +40,11 @@ object Commands {
             return true
         }
         if (any("good morning", "گڈ مارننگ", "صبح بخیر", "subah bakhair")) {
-            Marjan.answer(said, "صبح بخیر ${Marjan.userName}! اللہ آپ کا دن اچھا کرے۔ ☀️"); return true
+            Marjan.answer(said, "صبح بخیر ${Marjan.userName} Sir! اللہ آپ کا دن اچھا کرے۔ ☀️"); return true
         }
         if (any("good night", "گڈ نائٹ", "شب بخیر", "shab bakhair")) {
-            Marjan.answer(said, "شب بخیر ${Marjan.userName}! موبائل رکھ کر آرام سے سو جاؤ۔ 🌙"); return true
+            Marjan.answer(said, "شب بخیر ${Marjan.userName} Sir! موبائل رکھ کر آرام سے سو جاؤ۔ 🌙"); return true
         }
-        return Laptop.command(c, said, t) || Routines.command(c, said, t) || Kaam.command(c, said, t) || Extra.command(c, said, t)
+        return link(c, t) || Laptop.command(c, said, t) || Routines.command(c, said, t) || Kaam.command(c, said, t) || Extra.command(c, said, t) || Mood.command(c, said, t)
     }
 }

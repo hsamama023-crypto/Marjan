@@ -58,6 +58,8 @@ object Reminders {
 
     fun count(c: Context) = load(c).size
 
+    fun has(c: Context, text: String) = load(c).any { it.getString("text") == text }
+
     fun done(c: Context, id: Int) = save(c, load(c).filter { it.getInt("id") != id })
 
     /** phone restart ke baad alarms dobara lagata hai */
@@ -70,6 +72,8 @@ class ReminderReceiver : BroadcastReceiver() {
         val text = intent.getStringExtra("text") ?: return
         val id = intent.getIntExtra("id", 0)
         Reminders.done(context, id)
+        Marjan.init(context)
+        Handler(Looper.getMainLooper()).postDelayed({ Marjan.remind(text) }, 1500)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(NotificationChannel("remind", "Yaad dihani", NotificationManager.IMPORTANCE_HIGH))

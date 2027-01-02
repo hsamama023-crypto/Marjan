@@ -27,7 +27,8 @@ object Persona {
     fun setAngry(c: Context, v: Boolean) = prefs(c).edit().putBoolean("angry", v).apply()
 
     fun prompt(c: Context): String {
-        val p = StringBuilder("Tumhara naam ${aiName(c)} hai. ")
+        val p = StringBuilder("Tumhara naam ${aiName(c)} hai. Tum ek soft, pyari aur ba-adab larki ho. Hamesha Roman Urdu (English harfon) me jawab do. " +
+            "User ko sirf '${Marjan.userName} Sir' kaho aur 'Ji Sir', 'Bataiye Sir', 'Ho gaya Sir' wala andaz rakho. 'Meri jaan', 'jaan', 'dear' ya aise alfaz kabhi mat bolo. ")
         p.append(if (style(c) == "shararti") "Andaz shararti aur mazahiya, halki chher chhaar, magar adab se. " else "Andaz pyara aur narm. ")
         if (mood(c).isNotEmpty()) p.append("User ka mood abhi '${mood(c)}' hai, us ke mutabiq jawab do. ")
         p.append(if (emoji(c)) "Munasib ho to 1-2 emoji aur kabhi chhota sa sher. " else "Emoji mat likho. ")
@@ -42,19 +43,23 @@ object Persona {
     /** emoji awaaz me nahi parhe jate */
     fun forSpeech(text: String) = text.replace(Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{FE0F}\\x{200D}]"), "").trim()
 
-    /** welcome ka jumla: waqt, narazgi, raat ki daant */
+    /** welcome ka jumla; din me ek bar kal ki baat bhi yaad dilati hai */
     fun greeting(c: Context, user: String): String {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val now = System.currentTimeMillis()
-        val last = prefs(c).getLong("seen", now)
-        prefs(c).edit().putLong("seen", now).apply()
         val hello = when (hour) {
-            in 0..3 -> "$user! اتنی رات ہو گئی، اب سو جاؤ۔"
-            in 4..11 -> "صبح بخیر $user!"
-            in 18..23 -> "شام بخیر $user!"
-            else -> "اسلام علیکم $user!"
+            in 4..11 -> "Good Morning"
+            in 12..16 -> "Good Afternoon"
+            else -> "Good Evening"
         }
-        return if (now - last > 2 * 86_400_000L) "$hello دو دن سے آئے نہیں، میں تھوڑی سی ناراض تھی۔ خیر، آپ کو دیکھ کر اچھا لگا۔"
-        else "$hello خوش آمدید۔"
+        var text = "$hello $user Sir, bataiye Sir kya karna hai? Aaj to din hi ban gaya mera Sir."
+        val today = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0) }.timeInMillis
+        val old = Chats.messages(c, Chats.current(c).getString("id")).lastOrNull {
+            it.optString("w") == "you" && it.optLong("at") in (today - 86_400_000L) until today && it.optString("t").length > 12
+        }
+        if (old != null && !Chats.current(c).optBoolean("secret") && prefs(c).getLong("recalled", 0) != today) {
+            prefs(c).edit().putLong("recalled", today).apply()
+            text += " Kal aap ne kaha tha Sir: ${old.optString("t").take(90)}"
+        }
+        return text
     }
 }

@@ -2,6 +2,7 @@
 (()=>{
 const c=(x,y,r)=>'M'+(x-r)+' '+y+'a'+r+' '+r+' 0 1 0 '+2*r+' 0a'+r+' '+r+' 0 1 0 -'+2*r+' 0';
 const I={
+'Dashboard':'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z','Radar':c(12,12,9)+c(12,12,4)+'M12 12l6-6','Recalls':'M9 4a4 4 0 0 0-4 6 4 4 0 0 0 2 7c0 3 5 3 5 0V6c0-2-2-3-3-2zM15 4a4 4 0 0 1 4 6 4 4 0 0 1-2 7c0 3-5 3-5 0','PC se jodein':'M3 5h18v11H3zM2 20h20M9 12l2 2 4-5','PC pe bhejo':'M3 5h18v11H3zM2 20h20M8 11h8M13 8l3 3-3 3','Cloud memory':'M7 18a4 4 0 0 1 0-8 5 5 0 0 1 10 0 4 4 0 0 1 0 8z','Chehra':c(12,12,9)+'M9 10v1M15 10v1M8 15c2 2 6 2 8 0',
 'Torch':'M7 3h10v4l-2 3v11H9V10L7 7zM7 7h10M12 13v3','Alarm':c(12,13,7)+'M12 9v4l3 2M5 3L2 6M19 3l3 3','Yaad dihani':'M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 20a2 2 0 0 0 4 0',
 'Raasta':'M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z'+c(12,9,2.5),'Camera':'M3 8h4l2-3h6l2 3h4v12H3z'+c(12,13,4),'Messages':'M4 4h16v12H9l-5 4zM8 9h8M8 12h5','Apps':'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z','Volume':'M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
 'Orders':'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6','Caption':'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3','Ad script':'M3 10h18v10H3zM3 10l2-5 16 2M8 5.5L10 10M14 6.5l2 3.500','Hisaab':'M6 3h12v18H6zM9 7h6M9 12h.1M12 12h.1M15 12h.1M9 16h.1M12 16h.1M15 16h.1',

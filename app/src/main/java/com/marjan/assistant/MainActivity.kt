@@ -91,6 +91,8 @@ class MainActivity : AppCompatActivity(), Ui {
         super.onCreate(savedInstanceState)
         Marjan.init(this)
         greet = savedInstanceState == null
+        Marjan.agent = { name -> js("ui.agent&&ui.agent(${q(name)})") }
+        Mood.onChange = { js("ui.mood&&ui.mood(${q(Mood.label)},${Mood.percent})") }
         web = WebView(this)
         web.setBackgroundColor(0xFF01060D.toInt())
         web.settings.javaScriptEnabled = true
@@ -182,7 +184,7 @@ class MainActivity : AppCompatActivity(), Ui {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
-        toSay = if (alarm) "اٹھ جاؤ ${Marjan.userName}! $text" else text
+        toSay = if (alarm) "اٹھ جائیے ${Marjan.userName} Sir! $text" else text
         if (ready) sayPending()
     }
 
@@ -291,6 +293,7 @@ class MainActivity : AppCompatActivity(), Ui {
             .put("elevenon", Marjan.elevenOn)
             .put("wake", Marjan.wakeEnabled)
             .put("clap", Marjan.clapWake)
+            .put("cloud", Sync.enabled(this))
             .put("name", Marjan.userName)
             .put("city", Marjan.city)
             .put("overlay", Settings.canDrawOverlays(this))
@@ -394,6 +397,43 @@ class MainActivity : AppCompatActivity(), Ui {
 
         @JavascriptInterface
         fun laptop() = ui { Laptop.start(this@MainActivity) }
+
+        @JavascriptInterface
+        fun duaaDash() = ui {
+            val messages = Chats.messages(this@MainActivity, Chats.current(this@MainActivity).getString("id"))
+            val day = java.text.SimpleDateFormat("EEE", java.util.Locale.ENGLISH)
+            val week = JSONArray()
+            for (back in 6 downTo 0) {
+                val label = day.format(java.util.Date(System.currentTimeMillis() - back * 86_400_000L))
+                val count = messages.count { it.optString("w") == "you" && day.format(java.util.Date(it.optLong("at"))) == label &&
+                    System.currentTimeMillis() - it.optLong("at") < 7 * 86_400_000L }
+                week.put(JSONArray().put(label).put(count))
+            }
+            val extra = Persona.prefs(this@MainActivity)
+            js("ui.dash(${JSONObject().put("weather", extra.getString("weather", "")).put("namaz", extra.getString("namaz", ""))
+                .put("tasks", JSONArray(Marjan.items("tasks"))).put("memory", JSONArray(Marjan.items("memory")))
+                .put("reminders", Reminders.count(this@MainActivity)).put("week", week)})")
+        }
+
+        @JavascriptInterface
+        fun duaaRecalls() = ui { js("ui.recalls(${JSONArray(Marjan.items("memory"))})") }
+
+        @JavascriptInterface
+        fun duaaPair() = ui {
+            Sync.pairCode(this@MainActivity) { code ->
+                js("ui.pair(${q(code.orEmpty())})")
+                if (code != null) { Handoff.start(this@MainActivity); startWakeService() }
+            }
+        }
+
+        @JavascriptInterface
+        fun duaaToPc() = ui { Handoff.toPc(this@MainActivity) }
+
+        @JavascriptInterface
+        fun duaaCloud(on: Boolean) = ui { Sync.setEnabled(this@MainActivity, on); pushSettings() }
+
+        @JavascriptInterface
+        fun duaaForget() = ui { Handoff.stop(); Sync.forget(this@MainActivity) }
 
         @JavascriptInterface
         fun screenPermission() = ui { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
