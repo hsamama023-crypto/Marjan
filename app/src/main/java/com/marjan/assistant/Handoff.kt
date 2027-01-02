@@ -113,7 +113,7 @@ object Handoff {
     /** "PC pe chali jao" */
     fun toPc(c: Context) {
         app = c.applicationContext
-        if (!Sync.linked(app)) { Marjan.answer(null, "Sir, pehle Duaa wale hisse me \"PC se jodein\" karein."); return }
+        if (!Sync.linked(app)) { Marjan.answer(null, "Sir, pehle Pari G wale hisse me \"PC se jodein\" karein."); return }
         start(app)
         waiting = true
         broadcast(JSONObject().put("t", "request").put("to", "pc"))

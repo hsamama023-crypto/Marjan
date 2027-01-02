@@ -1,4 +1,4 @@
-/* Duaa wale features: waking up, mood %, agent swarm, dashboard, recalls, radar, PC link. Purana design wese hi. */
+/* Pari G wale features: waking up, mood %, agent swarm, dashboard, recalls, radar, PC link. Purana design wese hi. */
 (()=>{
 const $=id=>document.getElementById(id),A=()=>window.Android;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -68,7 +68,7 @@ function recalls(){A()&&A().duaaRecalls()}
 ui.recalls=list=>X.sheet('Recalls','<small>'+list.length+' baatein mujhe yaad hain Sir</small>'+
   (list.length?list.slice().reverse().map(t=>'<div class="item"><span>'+esc(t)+'</span></div>').join(''):'<div class="item"><span>"Yaad rakho ..." bol kar koi baat yaad karwaein.</span></div>'));
 ui.pair=code=>X.sheet('PC se jodein',code?'<div class="big">'+esc(code)+'</div><small>Laptop par "Marjan PC.html" kholein aur ye code 5 minute ke andar daalein. Phone par "Background me Marjan" ON rakhein.</small>':'<div class="item"><span>Code nahi bana. Internet check karein.</span></div>');
-X.section('Duaa',[
+X.section('Pari G',[
   ['📊','Dashboard',dashboard],['🛰️','Radar',()=>Radar.open()],['🧠','Recalls',recalls],
   ['💻','PC se jodein',()=>A()&&A().duaaPair()],['📲','PC pe bhejo',()=>A()&&A().duaaToPc()],
   ['☁️','Cloud memory',()=>X.sheet('Cloud memory','<small>ON ho to baatein, yaadein aur kaam Supabase me save hote hain. Secret chat kabhi nahi jati.</small><button class="wide" id="cloudbtn">Cloud memory: '+(cloud?'ON':'OFF')+'</button><button class="wide" id="wipe">Cloud ka sara data mitayein</button>',

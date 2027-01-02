@@ -20,7 +20,7 @@ addEventListener('scroll',()=>rail.classList.toggle('away',scrollY>160),{passive
 const hue=h=>document.documentElement.style.setProperty('--role',h+'deg');
 ui.role=hue;
 
-ui.memories=(list,level)=>{X.sheet('Memory','<small>Bond Level '+level+' · '+list.length+' yaadein. ✕ phone se mitata hai; cloud copy Duaa me Cloud memory se mitti hai.</small><input id="newmem" placeholder="Nayi baat yaad karwaein"><button class="wide" id="addmem">Yaad rakho</button>'+
+ui.memories=(list,level)=>{X.sheet('Memory','<small>Bond Level '+level+' · '+list.length+' yaadein. ✕ phone se mitata hai; cloud copy Pari G me Cloud memory se mitti hai.</small><input id="newmem" placeholder="Nayi baat yaad karwaein"><button class="wide" id="addmem">Yaad rakho</button>'+
   (list.length?list.map((t,i)=>'<div class="item"><span>'+esc(t)+'</span><button data-m="'+i+'" aria-label="Mitayein">✕</button></div>').reverse().join(''):'<div class="item"><span>Abhi koi yaad nahi Sir.</span></div>'),
   {'#addmem':()=>{const v=X.val('#newmem');if(v&&A()){A().send('yaad rakho '+v);setTimeout(()=>A().memoryList(),300)}},
    '[data-m]':n=>{if(confirm('Ye baat mitayein?')){A()&&A().memoryDel(+n.dataset.m)}}})};
