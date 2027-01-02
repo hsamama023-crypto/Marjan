@@ -6,6 +6,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 #rail.away{opacity:0;transform:translateX(-70px);pointer-events:none}
 #rail button{animation:none!important;width:52px;height:52px;padding:0;margin:0;border-radius:16px;clip-path:none;display:grid;place-content:center;justify-items:center;gap:2px;background:rgba(3,14,26,.82);border:1px solid #1d4a6b;color:#cfefff;font-size:8.5px;letter-spacing:0;box-shadow:none}
 #rail svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+#core .pari{filter:hue-rotate(-125deg)}
 #core{filter:hue-rotate(var(--role,0deg));transition:filter .6s}
 </style>`);
 const icon=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';

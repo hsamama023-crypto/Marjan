@@ -10,7 +10,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 #agents span.on{color:#fff;border-color:#3fb6ff;box-shadow:0 0 16px #3fb6ff,inset 0 0 10px rgba(63,182,255,.4)}
 #radar{animation:none!important;position:fixed;inset:0;z-index:55;background:#02060c;display:flex;flex-direction:column}#radar[hidden]{display:none}
 #radar header{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px}#radar header span{flex:1;font-size:12px;color:#7d9bb0}#radar [data-map]{flex:1;background:#02060c}
-#face{position:absolute;left:50%;top:50%;translate:-50% -50%;width:58%;margin:0;box-shadow:none;clip-path:none;cursor:pointer}#face[hidden]{display:none}
+#face{position:absolute;left:50%;top:50%;translate:-50% -50%;width:92%;margin:0;box-shadow:none;clip-path:none;cursor:pointer}#face[hidden]{display:none}#core:has(#face:not([hidden])) #orb{opacity:.22}
 .bars{display:flex;gap:6px;align-items:flex-end;height:70px}.bars span{flex:1;background:#3fb6ff;border-radius:6px 6px 0 0;min-height:3px}
 </style>`);
 
