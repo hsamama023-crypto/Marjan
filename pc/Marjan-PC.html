@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Marjan PC</title>
+<style>
+:root{--cy:#3fb6ff;--ink:#e6f7ff;--dim:#7d9bb0;--line:#16344b;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;min-height:100%;background:#000;color:var(--ink);font:15px/1.55 Outfit,system-ui,sans-serif}
+button,input{font:inherit;color:var(--ink);background:#04121f;border:1px solid var(--line);border-radius:14px;padding:10px 16px}
+button{cursor:pointer;border-color:var(--cy)}button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 20px}header h1{margin:0 auto 0 0;font-size:22px;font-weight:500}
+main{display:grid;grid-template-columns:minmax(220px,1fr) minmax(300px,1.3fr) minmax(260px,1fr);gap:18px;padding:0 20px 24px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+section{min-width:0}.card{border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin-bottom:12px;unicode-bidi:plaintext}
+.card h2{margin:0 0 6px;font-size:13px;color:var(--dim);font-weight:500}.card p{margin:4px 0;unicode-bidi:plaintext;overflow-wrap:anywhere}
+.big{font-size:38px;font-weight:300}
+.center{display:flex;flex-direction:column;align-items:center;gap:10px}#orb{width:min(420px,100%);aspect-ratio:1;-webkit-mask:radial-gradient(closest-side,#000 74%,transparent);mask:radial-gradient(closest-side,#000 74%,transparent)}
+.pill{padding:4px 14px;border:1px solid #1d4a6b;border-radius:20px;font-size:13px}
+.agents{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.agents span{padding:8px 12px;border:1px solid var(--line);border-radius:14px;font-size:12px;color:var(--dim)}
+.agents span.on{color:#fff;border-color:var(--cy);box-shadow:0 0 16px var(--cy)}
+#list{height:48vh;overflow:auto;display:flex;flex-direction:column;gap:8px}#list div{padding:8px 12px;border-radius:14px;background:#0a2238;max-width:90%;unicode-bidi:plaintext;overflow-wrap:anywhere}#list div.you{align-self:flex-end;background:#12466b}
+#send{display:flex;gap:8px;margin-top:10px}#send input{flex:1;min-width:0}
+.over{position:fixed;inset:0;z-index:50;display:grid;place-content:center;justify-items:center;gap:12px;padding:20px;background:rgba(1,6,12,.75);backdrop-filter:blur(14px);text-align:center}
+.over .box{width:min(380px,90vw);display:flex;flex-direction:column;gap:12px;padding:22px;border:1px solid var(--cy);border-radius:24px;background:#041221}
+#banner{margin:0 20px 12px;padding:8px 14px;border:1px solid var(--cy);border-radius:14px;text-align:center}
+#radar{position:fixed;inset:0;z-index:55;background:#02060c;display:flex;flex-direction:column}
+#radar header span{flex:1;font-size:12px;color:var(--dim)}#radar [data-map]{flex:1}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<div class="over" id="setup"><form class="box" autocomplete="off">
+  <b>Marjan se jodein</b><small>Phone app me Duaa wale hisse me "PC se jodein" dabayein aur 8 hindson ka code yahan likhein.</small>
+  <input id="code" inputmode="numeric" maxlength="8" placeholder="8 hindson ka code" required>
+  <input id="gkey" type="password" placeholder="Gemini API key" required>
+  <button>Jodein</button><small id="err" role="alert"></small></form></div>
+<div class="over" id="wake" hidden><b>Marjan is waking up...</b><small id="wakesub">Cloud memory la rahi hoon</small></div>
+<div class="over" id="ask" hidden><div class="box"><b>Continue your mobile call?</b><small>Marjan will switch</small><button id="accept">Accept</button><button id="decline">Decline</button></div></div>
+<header><h1>Marjan</h1><button id="mic">Mic chalu karein</button><button id="tomobile">To Mobile</button><button id="radarbtn">Radar</button><button id="unpair">Alag karein</button></header>
+<div id="banner" role="status" hidden></div>
+<main>
+ <section>
+  <div class="card"><h2 id="date"></h2><div class="big" id="time"></div></div>
+  <div class="card"><h2>Mausam</h2><p id="weather">...</p></div>
+  <div class="card"><h2>Namaz</h2><p id="namaz">...</p></div>
+  <div class="card"><h2>Kaam aur yaad dihani</h2><div id="tasks"></div></div>
+ </section>
+ <section class="center">
+  <span class="pill" id="mood">Mood: abhi andaza nahi</span>
+  <canvas id="orb" width="600" height="600"></canvas>
+  <span class="pill" id="status">Bataiye Sir</span>
+  <div class="agents"><span data-a="research">Research Agent</span><span data-a="memory">Memory Agent</span><span data-a="task">Task Agent</span></div>
+ </section>
+ <section>
+  <div class="card"><h2>Baat cheet</h2><div id="list" aria-live="polite"></div><form id="send"><input id="text" placeholder="Yahan likhein ya mic chalu karein" aria-label="Paighaam"><button>Bhejein</button></form></div>
+  <div class="card"><h2>Recalls</h2><div id="memories"></div></div>
+ </section>
+</main>
+<script>/* reactor gola, energy gola, roshni ki lakeerein */
+window.FX=(()=>{
+const TAU=Math.PI*2;
+function arc(g,x,y,r,w,c,a,from=0,len=TAU){if(a<=0)return;g.globalAlpha=Math.min(1,a);g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.arc(x,y,r,from,from+len);g.stroke()}
+function glow(g,x,y,r,rgb,a){const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba('+rgb+','+a+')');gr.addColorStop(1,'rgba('+rgb+',0)');g.globalAlpha=1;g.fillStyle=gr;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()}
+/* lit: 0 = neela shaant, 1 = safed chamakta */
+function reactor(g,x,y,R,t,lit,alpha=1){
+  if(alpha<=0)return;const a=alpha,c=lit>.5?'#8ff0ff':'#2f9dff',seg=lit>.5?'#eaffff':'#37a8ff';
+  g.save();g.globalCompositeOperation='lighter';
+  glow(g,x,y,R*(1.7+lit),'70,190,255',(.2+lit*.45)*a);
+  arc(g,x,y,R,R*.018,c,a);arc(g,x,y,R*1.05,R*.008,c,.5*a);
+  g.shadowColor='#5fd8ff';g.shadowBlur=R*.12*(.4+lit);
+  for(let i=0;i<10;i++)arc(g,x,y,R*.86,R*.13,seg,(.75+.25*lit)*a,i*TAU/10+t*(.35+lit*.5),TAU/10*.68);
+  g.setLineDash([R*.025,R*.06]);arc(g,x,y,R*.69,R*.025,c,a,-t*.8);g.setLineDash([]);
+  arc(g,x,y,R*.55,R*.075,c,a);arc(g,x,y,R*.44,R*.015,c,.6*a);
+  const core=g.createRadialGradient(x,y,0,x,y,R*.32);core.addColorStop(0,lit>.5?'#ffffff':'#4fb4ff');core.addColorStop(.75,lit>.5?'#dffaff':'#2d86d6');core.addColorStop(1,'rgba(40,130,220,0)');
+  g.globalAlpha=a;g.fillStyle=core;g.beginPath();g.arc(x,y,R*(.3+.015*Math.sin(t*6)),0,TAU);g.fill();
+  g.restore();g.globalAlpha=1;
+}
+/* ghoomte, larazte roshni ke chhalle */
+function plasma(g,x,y,R,t,e,alpha=1){
+  if(alpha<=0)return;g.save();g.globalCompositeOperation='lighter';
+  glow(g,x,y,R*1.9,'40,150,255',(.28+e*.25)*alpha);
+  for(let k=0;k<11;k++){
+    const tilt=k*1.71+t*(.5+k*.07)*(k%2?1:-1),squash=.28+.72*Math.abs(Math.sin(t*(.6+k*.05)+k*2.2)),cs=Math.cos(tilt),sn=Math.sin(tilt);
+    g.beginPath();
+    for(let i=0;i<=70;i++){const a=i/70*TAU,w=1+(.07+e*.16)*Math.sin(a*3+t*4+k)+(.04+e*.1)*Math.sin(a*6-t*6+k*3),px=Math.cos(a)*R*w,py=Math.sin(a)*R*w*squash,X=x+px*cs-py*sn,Y=y+px*sn+py*cs;i?g.lineTo(X,Y):g.moveTo(X,Y)}
+    g.strokeStyle=k%4?'#3fb6ff':'#d9fbff';
+    g.globalAlpha=.16*alpha;g.lineWidth=R*.09;g.stroke();g.globalAlpha=(.55+e*.35)*alpha;g.lineWidth=R*.014;g.stroke();
+  }
+  glow(g,x,y,R*(.55+e*.25+.05*Math.sin(t*9)),'225,250,255',(.85)*alpha);
+  g.restore();g.globalAlpha=1;
+}
+/* beech se bahar bhaagti lakeerein */
+const stars=Array.from({length:170},(_,i)=>[i*2.39996,(i*.6180339)%1,.6+(i*.377)%1]);
+function streaks(g,x,y,reach,t,alpha){
+  if(alpha<=0)return;g.save();g.globalCompositeOperation='lighter';g.strokeStyle='#cfeeff';g.lineCap='round';
+  for(const[a,p,v]of stars){const k=(p+t*v*.9)%1,r=reach*(.12+k*k),len=reach*(.02+.2*k*k);g.globalAlpha=alpha*Math.min(1,k*2);g.lineWidth=.6+2.2*k;g.beginPath();g.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r);g.lineTo(x+Math.cos(a)*(r+len),y+Math.sin(a)*(r+len));g.stroke()}
+  g.restore();g.globalAlpha=1;
+}
+return{arc,glow,reactor,plasma,streaks};
+})();
+</script>
+<script>/* Radar: duniya ke naqshe par taaza zalzale (USGS) aur qudrati waqiat (NASA EONET). Data asli hai, banaya hua nahi. */
+window.Radar=(()=>{
+const CDN='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
+let el,map,layer,timer;
+const load=()=>window.L?Promise.resolve():new Promise((ok,no)=>{
+  document.head.append(Object.assign(document.createElement('link'),{rel:'stylesheet',href:CDN+'leaflet.min.css'}));
+  const s=Object.assign(document.createElement('script'),{src:CDN+'leaflet.min.js',onload:ok,onerror:()=>{s.remove();no()}});document.head.append(s)});
+const safe=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const dot=(lat,lon,color,r,text)=>L.circleMarker([lat,lon],{radius:r,color,fillColor:color,fillOpacity:.6,weight:1}).bindPopup(safe(text)).addTo(layer);
+async function refresh(){
+  const note=el.querySelector('[data-note]');note.textContent='Taaza data aa raha hai...';let count=0,failed=[];
+  layer.clearLayers();
+  try{const q=await (await fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson')).json();
+    for(const f of q.features){const[lon,lat]=f.geometry.coordinates,m=f.properties.mag||0;dot(lat,lon,m>=5?'#ff3b30':'#ff9500',Math.max(4,m*1.6),'Zalzala '+m.toFixed(1)+' - '+f.properties.place);count++}}catch(e){failed.push('zalzale')}
+  try{const n=await (await fetch('https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=80')).json();
+    for(const v of n.events){const p=v.geometry[v.geometry.length-1];if(!p||p.type!=='Point')continue;dot(p.coordinates[1],p.coordinates[0],'#ff3b30',6,v.title);count++}}catch(e){failed.push('NASA')}
+  note.textContent=count+' live nishan'+(failed.length?' ('+failed.join(', ')+' nahi mile)':'')+' · laal: bara waqia, narangi: halka zalzala';
+}
+async function open(){
+  if(!el){el=document.createElement('div');el.id='radar';
+    el.innerHTML='<header><b>Radar</b><span data-note></span><button type="button">Band karein</button></header><div data-map></div>';
+    document.body.append(el);el.querySelector('button').onclick=()=>{el.hidden=true;clearInterval(timer)}}
+  el.hidden=false;
+  try{await load()}catch(e){el.querySelector('[data-note]').textContent='Naqsha nahi aaya. Internet check karein.';return}
+  if(!map){map=L.map(el.querySelector('[data-map]'),{worldCopyJump:true}).setView([25,60],2);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:10}).addTo(map);layer=L.layerGroup().addTo(map)}
+  setTimeout(()=>map.invalidateSize(),50);refresh();clearInterval(timer);timer=setInterval(refresh,300000);
+}
+return{open};
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id),URL_='https://leneuuwtxyvwijvhinww.supabase.co',KEY='sb_publishable_B0ZID1IkbdeUJZseu9p6TA_3Pq8ilSV';
+const store={get:k=>{try{return localStorage.getItem(k)||''}catch(e){return''}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+let secret=store.get('mj_secret'),gkey=store.get('mj_gkey'),history_=[],memories=[],tasks=[],micOn=false,state='idle',rec=null,ws=null,joined=false,ref=0,waiting=false,waitTimer;
+async function rpc(name,body){const r=await fetch(URL_+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw new Error(r.status);const t=await r.text();return t?JSON.parse(t):null}
+const add=(kind,body,who='',due=null)=>rpc('mj_add',{p_secret:secret,p_kind:kind,p_body:body,p_who:who,p_device:'pc',p_due:due}).catch(()=>banner('Cloud me save nahi hua, internet check karein.'));
+function banner(t){$('banner').textContent=t;$('banner').hidden=!t;clearTimeout(banner.t);if(t)banner.t=setTimeout(()=>$('banner').hidden=true,6000)}
+const line=(who,t)=>{const d=document.createElement('div');d.className=who;d.textContent=t;$('list').append(d);$('list').scrollTop=1e6};
+const rows=(id,list,empty)=>$(id).replaceChildren(...(list.length?list:[empty]).map(t=>Object.assign(document.createElement('p'),{textContent:t})));
+const agent=n=>{const s=document.querySelector('[data-a='+n+']');s.classList.add('on');clearTimeout(s.t);s.t=setTimeout(()=>s.classList.remove('on'),4000)};
+function setState(s,label){state=s;$('status').textContent=label||{idle:'Bataiye Sir',listening:'Sun rahi hoon Sir...',thinking:'Soch rahi hoon...',speaking:'Bol rahi hoon...'}[s]}
+
+/* ---- awaaz ---- */
+function voice(){const v=speechSynthesis.getVoices();return v.find(x=>/ur[-_]PK/i.test(x.lang)&&/female|uzma|gul/i.test(x.name))||v.find(x=>/^ur/i.test(x.lang))||v.find(x=>/hi[-_]IN/i.test(x.lang))||v.find(x=>/female|zira|aria|jenny/i.test(x.name))}
+function speak(t){stopRec();setState('speaking');speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,''));const v=voice();if(v)u.voice=v;u.pitch=1.15;
+  let over=false;const end=()=>{if(over)return;over=true;if(waiting)return setState('idle','Holding steady, waiting for you');setState(micOn?'listening':'idle');if(micOn)startRec()};u.onend=u.onerror=end;setTimeout(end,3000+t.length*110);speechSynthesis.speak(u)}
+function say(t){line('marjan',t);history_.push(['marjan',t]);add('message',t,'marjan');speak(t)}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function startRec(){if(!SR||rec||!micOn)return;rec=new SR();rec.lang='ur-PK';
+  rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.trim();if(t)handle(t)};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){micChange(false);banner('Mic ki ijazat dein Sir.')}};
+  rec.onend=()=>{rec=null;if(micOn&&state==='listening')setTimeout(startRec,250)};
+  try{rec.start()}catch(e){rec=null}}
+function stopRec(){if(rec){rec.onend=null;rec.onresult=null;try{rec.abort()}catch(e){}rec=null}}
+function micChange(on){micOn=on;$('mic').textContent=on?'Mic band karein':'Mic chalu karein';stopRec();if(on){setState('listening');startRec()}else setState('idle')}
+
+/* ---- mood (andaza) ---- */
+const moods=[['Udaas',['udaas','udas','اداس','pareshan','پریشان','dukhi','دکھی','rona','رونا','tension']],['Thake hue',['thak','تھک','neend','نیند','bore','بور']],['Khush',['khush','خوش','maza aa','مزا آ','zabardast','زبردست','alhamdulillah','الحمدللہ']]];
+function feel(t){const l=t.toLowerCase(),best=moods.map(([n,w])=>[n,w.filter(x=>l.includes(x)).length]).sort((a,b)=>b[1]-a[1])[0];
+  const m=best[1]?best[0]:'Normal';$('mood').textContent='Mood (andaza): '+m+' '+(best[1]?Math.min(95,60+best[1]*10):50)+'%';return m}
+
+/* ---- dimagh ---- */
+async function think(text){
+  const sys='Tum Marjan ho, soft, pyari aur ba-adab larki assistant. Roman Urdu me chhota jawab do. User ko sirf "Samama Sir" kaho ("Ji Sir", "Bataiye Sir", "Ho gaya Sir"). "Meri jaan" ya "jaan" kabhi mat kaho. '+
+   'Ye PC hai: call, SMS, WhatsApp yahan nahi ho sakte; aise kaam par kaho ke "mobile pe aa jao" kahein. Dawai ya dose kabhi mat batao. '+
+   'Yaadein: '+memories.slice(-30).join(' | ')+'\nKaam: '+tasks.map(t=>t.body).join(' | ')+'\nAbhi: '+new Date().toString()+
+   '\nSirf JSON do: {"reply":"","memory":"yaad rakhne wali baat warna khali","task":"naya kaam warna khali","due":"ISO 8601 waqt timezone ke saath agar yaad dilana ho warna khali"}';
+  const contents=history_.slice(-9,-1).map(([w,t])=>({role:w==='you'?'user':'model',parts:[{text:t}]})).concat([{role:'user',parts:[{text}]}]);
+  for(const model of['gemini-3.5-flash-lite','gemini-2.5-flash-lite']){
+    try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':gkey},
+        body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents,generationConfig:{responseMimeType:'application/json'}})});
+      if(!r.ok)continue;const out=(await r.json()).candidates[0].content.parts.map(p=>p.text||'').join('');
+      try{return JSON.parse(out)}catch(e){return{reply:out}}}catch(e){}}
+  return{reply:'Sir, abhi jawab nahi mil saka. Internet aur Gemini key check karein.'}}
+async function handle(text){
+  const t=' '+text.toLowerCase().replace(/[۔؟،!?.,]/g,' ')+' ';
+  stopRec();line('you',text);history_.push(['you',text]);add('message',text,'you');const m=feel(text);
+  if(/ (mobile|phone|موبائل|فون) /.test(t)&&/ (aa|aao|ajao|jao|chalo|chali|move|shift|آ|آؤ|جاؤ|چلی|چلو) /.test(t))return toMobile();
+  if(/ (band karo|bas|chup|خاموش|بند کرو|بس) /.test(t)&&t.length<16){micChange(false);return say('Theek hai Sir.')}
+  if(m==='Udaas'&&t.trim().split(/\s+/).length<8)return say('Kya hua Samama Sir? Udaas lag rahe hain Sir.');
+  setState('thinking');agent('research');
+  const o=await think(text);
+  if(o.memory){memories.push(o.memory);add('memory',o.memory);agent('memory');paint()}
+  if(o.task){const due=o.due&&!isNaN(Date.parse(o.due))?new Date(o.due).toISOString():null;await add('task',o.task,'',due);tasks.push({id:'n'+Date.now(),body:o.task,due});agent('task');paint()}
+  say(o.reply||'Ji Sir.')}
+
+/* ---- cloud, kaam, dashboard ---- */
+const timers=new Map();
+function paint(){rows('tasks',tasks.slice().reverse().map(t=>t.body+(t.due?' · '+new Date(t.due).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'')),'Koi kaam nahi Sir.');
+  rows('memories',memories.slice(-12).reverse(),'"Yaad rakho" bol kar baat yaad karwaein.');
+  for(const t of tasks){const wait=t.due?Date.parse(t.due)-Date.now():-1;if(wait>0&&wait<86400000&&!timers.has(t.body+t.due))timers.set(t.body+t.due,setTimeout(()=>say('Samama Sir, aap ka kaam yaad hai na Sir. '+t.body),wait))}}
+async function pull(){const d=await rpc('mj_pull',{p_secret:secret});memories=d.memories.map(x=>x.body);tasks=d.tasks;history_=d.messages.map(x=>[x.who,x.body]);
+  $('list').textContent='';history_.slice(-20).forEach(([w,t])=>line(w,t));paint();return d}
+async function outside(){try{const u=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&countryCode=PK&name=Lahore')).json(),p=u.results[0],at='latitude='+p.latitude+'&longitude='+p.longitude;
+    const w=await (await fetch('https://api.open-meteo.com/v1/forecast?current=temperature_2m&timezone=auto&'+at)).json();$('weather').textContent=p.name+': '+Math.round(w.current.temperature_2m)+'°C';
+    const n=(await (await fetch('https://api.aladhan.com/v1/timings?method=1&school=1&'+at)).json()).data.timings;$('namaz').textContent=['Fajr','Dhuhr','Asr','Maghrib','Isha'].map(k=>k+' '+n[k]).join(' · ')}
+  catch(e){$('weather').textContent='Mausam nahi mila';$('namaz').textContent='Namaz ke waqt nahi mile'}}
+function clock(){const d=new Date();$('time').textContent=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});$('date').textContent=d.toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'})}
+
+/* ---- Marjan Link (Supabase Realtime) ---- */
+let topic='';
+const push=(event,payload,to=topic)=>ws&&ws.readyState===1&&ws.send(JSON.stringify({topic:to,event,payload,ref:String(++ref)}));
+const link=data=>push('broadcast',{type:'broadcast',event:'handoff',payload:data});
+async function connect(){
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(secret+'rt'));
+  topic='realtime:mj-'+[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  const s=new WebSocket(URL_.replace('https','wss')+'/realtime/v1/websocket?apikey='+KEY+'&vsn=1.0.0');ws=s;joined=false;
+  s.onopen=()=>push('phx_join',{config:{broadcast:{self:false}}});
+  s.onmessage=e=>{const o=JSON.parse(e.data);if(o.topic!==topic)return;if(o.event==='phx_reply'&&o.payload.status==='ok')joined=true;
+    if(o.event!=='broadcast')return;const d=o.payload.payload;if(!d||d.to!=='pc')return;
+    if(d.t==='request'){$('ask').hidden=false;speak('Samama Sir, mobile wali call yahan jaari rakhun?')}
+    if(d.t==='accept'&&waiting){stopWaiting();micChange(false);setState('idle','Marjan mobile par hai');banner('Ji Sir, main mobile par aa gayi.')}
+    if(d.t==='decline'&&waiting){stopWaiting();say('Theek hai Sir, main yahin hoon.')}};
+  s.onclose=()=>{if(ws===s&&secret)setTimeout(connect,4000)}}
+setInterval(()=>push('heartbeat',{},'phoenix'),25000);
+function stopWaiting(){waiting=false;clearTimeout(waitTimer);setState(micOn?'listening':'idle');if(micOn)startRec()}
+function toMobile(){if(!joined){banner('Connection abhi tayyar nahi, thori der baad Sir.');return}
+  waiting=true;link({t:'request',to:'mobile'});say('Holding steady, waiting for you Sir.');setState('idle','Holding steady, waiting for you');
+  clearTimeout(waitTimer);waitTimer=setTimeout(()=>{if(waiting){stopWaiting();say('Sir, mobile se jawab nahi aaya. Phone par "Background me Marjan" ON hai?')}},30000)}
+$('accept').onclick=async()=>{$('ask').hidden=true;link({t:'accept',to:'mobile'});try{await pull()}catch(e){}banner('Call continued from mobile');micChange(true);
+  const last=[...history_].reverse().find(m=>m[0]==='you');say('Ji Sir, main PC par aa gayi.'+(last?' Hum is par baat kar rahe thay: '+last[1]:' Bataiye Sir.'))};
+$('decline').onclick=()=>{$('ask').hidden=true;link({t:'decline',to:'mobile'})};
+
+/* ---- shuru ---- */
+async function boot(){
+  $('setup').hidden=true;$('wake').hidden=false;
+  try{await pull()}catch(e){banner('Cloud se data nahi aaya. Internet check karein.')}
+  await connect();clock();setInterval(clock,10000);outside();
+  setTimeout(()=>{$('wake').hidden=true;const h=new Date().getHours(),hello=h<12&&h>3?'Good Morning':h<17&&h>=12?'Good Afternoon':'Good Evening';
+    say(hello+' Samama Sir, bataiye Sir kya karna hai? Aaj to din hi ban gaya mera Sir.')},1600)}
+$('setup').querySelector('form').onsubmit=async e=>{e.preventDefault();$('err').textContent='';
+  try{const k=await rpc('mj_pair_claim',{p_code:$('code').value.trim()});if(!k){$('err').textContent='Code ghalat ya purana hai. Phone par naya code banayein.';return}
+    secret=k;gkey=$('gkey').value.trim();store.set('mj_secret',secret);store.set('mj_gkey',gkey);boot()}
+  catch(err){$('err').textContent='Server tak nahi pahunch sake. Internet check karein.'}};
+$('send').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim();if(t){$('text').value='';handle(t)}};
+$('mic').onclick=()=>{if(!SR){banner('Is browser me mic wali pehchan nahi. Chrome ya Edge use karein.');return}micChange(!micOn)};
+$('tomobile').onclick=toMobile;$('radarbtn').onclick=()=>Radar.open();
+$('unpair').onclick=()=>{store.del('mj_secret');store.del('mj_gkey');secret='';location.reload()};
+const g=$('orb').getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+(function draw(now){const t=(now||0)/1000,busy=state==='thinking'||state==='speaking';g.clearRect(0,0,600,600);
+  if(busy)FX.plasma(g,300,300,150,t,.6);else FX.reactor(g,300,300,170,still?0:t*.6,state==='listening'?1:.2);if(!still)requestAnimationFrame(draw)})();
+if(secret&&gkey)boot();
+</script></body></html>
